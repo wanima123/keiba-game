@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#17914f"/><stop offset="1" stop-color="#07472b"/></linearGradient><linearGradient id="y" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe45c"/><stop offset="1" stop-color="#f7b500"/></linearGradient></defs>
+<rect width="512" height="512" fill="url(#b)"/>
+<path d="M-20 470Q256 380 532 470V532H-20Z" fill="#0b6a3d"/>
+<!-- たてがみ -->
+<path d="M236 122Q176 128 150 168L176 166Q128 200 114 250L142 244Q100 290 94 344L122 334Q84 392 82 452L108 440Q92 480 90 532H250L300 200Z" fill="#fff6c9"/>
+<!-- 頭と首 -->
+<path d="M236 134Q270 122 304 138Q350 160 374 210L432 304Q452 338 434 366Q418 392 388 384Q374 404 346 392Q318 376 296 366Q286 420 336 532H124Q118 420 166 312Q206 226 200 176Q212 142 244 128Z" fill="url(#y)"/>
+<path d="M296 366Q262 356 240 322Q250 400 214 532H336Q286 420 296 366Z" fill="#e39a00" opacity=".55"/>
+<!-- 頭絡 -->
+<path d="M392 238Q372 290 316 372M268 150Q250 262 334 338" fill="none" stroke="#0a5c36" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><circle cx="337" cy="338" r="12" fill="#fff6c9" stroke="#0a5c36" stroke-width="7"/>
+<ellipse cx="316" cy="198" rx="14" ry="17" fill="#07331f"/><circle cx="321" cy="191" r="5" fill="#fff"/>
+<ellipse cx="418" cy="334" rx="8" ry="11" fill="#07331f" transform="rotate(-25 418 334)"/><path d="M432 368Q408 372 392 358" fill="none" stroke="#07331f" stroke-width="7" stroke-linecap="round"/>
+<!-- 王冠と耳 -->
+<g transform="translate(222 98) rotate(-9) scale(1.02)"><path d="M-60 36L-74 -34L-37 -6L0 -52L37 -6L74 -34L60 36Z" fill="#ffd21f" stroke="#07472b" stroke-width="12" stroke-linejoin="round"/><path d="M-60 20H61" stroke="#07472b" stroke-width="7"/><circle cx="-74" cy="-36" r="10" fill="#fff6c9"/><circle cx="0" cy="-54" r="11" fill="#fff6c9"/><circle cx="74" cy="-36" r="10" fill="#fff6c9"/></g>
+<path d="M282 146Q276 92 312 52Q338 98 324 152Z" fill="url(#y)" stroke="#07472b" stroke-width="9" stroke-linejoin="round"/><path d="M297 142Q294 106 311 80Q324 110 316 146Z" fill="#e39a00"/><path d="M276 141L330 156L326 172L272 160Z" fill="#fccb2a"/>
+</svg>

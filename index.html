@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
-<title>競馬ゲーム</title>
+<title>競馬ロワイヤル</title>
 <meta name="claude:search" content="スマホで遊ぶ競馬シミュレーションゲーム。架空の馬12頭の能力とオッズを見て全8式別の馬券を買い、3D中継風のレースを観戦する。CPU3人と競うひとり用と、4桁の合言葉で集まる最大4人のオンライン対戦があり、芝の緑と赤を基調にした画面。horse racing betting simulator game, play money.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-32.png" sizes="32x32"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="競馬ロワイヤル"><meta name="theme-color" content="#0d5a37">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
 <style>
 :root{--turf:#0d5a37;--deep:#083d26;--red:#d5202c;--ink:#13231a;--sub:#4d5f55;--line:#cfdad2;--pale:#eaf2ec;--white:#fff}
@@ -20,7 +21,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;padding:
 .view{flex:1;overflow-y:auto;overscroll-behavior:contain;background:#fff}
 .in{max-width:640px;margin:0 auto;padding:16px}
 .hero{position:relative;height:46%;min-height:230px;background:linear-gradient(#cfe9f7,#62b248);overflow:hidden;flex:none}
-.hero h1{position:absolute;left:0;right:0;top:20px;text-align:center;font-size:clamp(40px,12vw,64px);color:#fff;text-shadow:0 3px 0 var(--deep),0 0 18px #083d2699;pointer-events:none}
+.hero h1{position:absolute;left:0;right:0;top:60px;text-align:center;white-space:nowrap;font-size:clamp(36px,12.4vw,64px);color:#fff;text-shadow:0 3px 0 var(--deep),0 0 18px #083d2699;pointer-events:none}
 .lobby{background:var(--turf);color:#fff}.lobby .in{padding-top:14px}
 .seats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
 .seats div{background:var(--deep);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4}.seats b{display:block;font-size:16px;font-weight:900}
@@ -44,7 +45,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;padding:
 #netbar{position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:20;background:#1d2420;color:#fff;font-weight:700;font-size:14px;border-radius:99px;padding:8px 16px;width:max-content;max-width:92vw}
 .ws{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #c5cdc8}.ws b{font-weight:900}.ws span{font-weight:700;color:var(--sub);font-size:14px}.ws .ok{color:#1a6631}.ws .ng{color:var(--red)}
 </style>
-<main id="app"><div class="hero" id="boot"><h1>競馬ゲーム</h1></div><div class="view lobby"><div class="in" id="bootmsg">競馬場を準備しています…</div></div></main>
+<main id="app"><div class="hero" id="boot"><h1>競馬ロワイヤル</h1></div><div class="view lobby"><div class="in" id="bootmsg">競馬場を準備しています…</div></div></main>
 <style>
 .top{background:var(--turf);color:#fff;flex:none}.top .in{padding:8px 16px 10px}
 .top .r{display:flex;align-items:center;gap:10px;justify-content:space-between}.top .r b{font-weight:900}
@@ -127,13 +128,13 @@ table{border-collapse:collapse;width:100%;font-size:15px}th{font-size:13px;font-
 .vs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:212px;overflow-y:auto}.vs button{border:1px solid #9cbfa8;border-radius:9px;font-size:14px;font-weight:700;padding:4px 6px;overflow-wrap:anywhere}.vs button[aria-pressed=true]{background:var(--turf);color:#fff;border-color:var(--turf)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="engine.js?v=17"></script>
-<script src="race3d.js?v=17"></script>
-<script src="art.js?v=17"></script>
-<script src="sound.js?v=17"></script>
-<script src="voice/index.js?v=17"></script>
-<script src="voice.js?v=17"></script>
-<script src="room.js?v=17"></script>
-<script src="net.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="engine.js?v=18"></script>
+<script src="race3d.js?v=18"></script>
+<script src="art.js?v=18"></script>
+<script src="sound.js?v=18"></script>
+<script src="voice/index.js?v=18"></script>
+<script src="voice.js?v=18"></script>
+<script src="room.js?v=18"></script>
+<script src="net.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body></html>
