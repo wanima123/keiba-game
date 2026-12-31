@@ -23,7 +23,7 @@
   const NAMES = HEAD.flatMap(h => TAIL.map(t => h + t)); // 並び順は voice/ の音声の番号と対応する。変えたら音声も作り直す
   /* 騎手。power=腕前の倍率、style=得意な脚質、surf=得意な馬場 */
   const JOCKEYS = [['手綱 さばき', 1.42, 1, '芝'], ['鞍馬 乗ノ助', 1.5, 2, ''], ['駆流 はやて', 1.3, 0, '芝'], ['追川 込太郎', 1.22, 3, 'ダート'], ['差田 キレオ', 1.12, 2, '芝'], ['逃田 しのぶ', 1.1, 0, 'ダート'], ['鐙 ふみお', 1.05, 1, ''], ['馬場 よしえ', 1, 2, 'ダート'], ['蹄 鉄平', .98, 1, 'ダート'], ['牧野 のびる', .94, 3, '芝'], ['鞭谷 しなる', .9, 0, ''], ['砂川 けむり', .88, 2, 'ダート'], ['芝浦 みどり', .86, 1, '芝'], ['人参 すきお', .8, 3, ''], ['新米 たろう', .74, 0, '芝'], ['寝坊 ゆうた', .72, 2, '']].map(([name, power, style, surf], id) => ({ id, name, power, style, surf, rate: Math.round(Math.pow(power, 1.6) * 11) }));
-  const VER = 5; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
+  const VER = 6; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
   const N = 12, FR = 8, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   /* 枠番。8頭までは1枠に1頭、それより多いと大きい枠から2頭ずつ入る(12頭なら1〜4枠が1頭、5〜8枠が2頭) */
   const frame = (no, n = N) => { const one = FR * 2 - Math.max(FR, n); return no <= one ? no : one + Math.ceil((no - one) / 2); };
@@ -139,7 +139,7 @@
      仕組み: 馬ごとの時計 tau を遅らせたり速めたりすると、その分だけ走りが変わる。0.05秒ごとに位置と内外の位置を記録する。
      acts: { w: 席, at: 時刻, s, lat } = バナナ(落ちる時刻、スタートからのm、内ラチからのm)。c: 1 が付いていれば人参
            { w: 席, at: 時刻, rip: 破る馬券の番号 }。効きめがあるか、どの馬が速くなるかは、その時に走っている馬からくじで決まる     cpu: バナナを投げるCPUの席 */
-  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.5, CAR: 1.3, CS: 2 };
+  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.2, CAR: 1.3, CS: 2 };
   /* プレイヤーが1レースにできる回数。kindOf でどれかを見分ける */
   const MAXACT = { ban: 2, car: 1, rip: 1 }, kindOf = a => a.rip !== undefined ? 'rip' : a.c ? 'car' : 'ban', sameAct = (a, b) => a.w === b.w && a.at === b.at && kindOf(a) === kindOf(b);
   const at = (sim, A, i, t) => { const u = clamp(t / sim.H, 0, sim.n - 1), k = Math.min(sim.n - 2, Math.floor(u)), a = A[k * N + i]; return a + (A[(k + 1) * N + i] - a) * (u - k); };
