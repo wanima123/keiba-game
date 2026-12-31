@@ -15,6 +15,7 @@ const assert = require('assert'), path = require('path'), { chromium } = require
     await c('#a3'); await g('race:o'); await g('okind'); await g('h'); for (const h of [1, 2, 3, 4]) await c(`[data-h="${h}"]`); await c('#n1'); await g('fuku3'); assert.strictEqual(await p.locator('[data-k]').count(), 4);
     await c('#al'); await c('#am'); await c('[data-t="2"]'); await p.fill('#all', '2'); await c('#as'); await c('#e1'); await p.fill('#sum', '800'); await c('#vote');
     const before = (await S()).players.map(x => x.bal); await c('#run'); await p.waitForSelector('#map circle'); assert.strictEqual(await p.locator('.bk1').count(), 5);
+    if (i === 1) { const b0 = await S(); await c('.mb'); await c('#mhome'); await p.reload(); await c('#cont'); await p.waitForSelector('#skip'); const b1 = await S(); assert.strictEqual(b1.held, null); assert.deepStrictEqual([b1.players, b1.placed, b1.seed, b1.idx], [b0.players, b0.placed, b0.seed, b0.idx], '続きから'); } // 途中でホームに戻って再開
     await c('#skip'); await p.waitForSelector('#nx'); const s = await S(); assert.strictEqual(s.rec[0].stake, 1400);
     s.players.forEach((x, k) => assert.strictEqual(x.bal, before[k] - (k ? s.rec[k].stake : 0) + s.rec[k].back, '残高'));
     await p.reload(); await p.waitForSelector('#nx'); assert.deepStrictEqual((await S()).players.map(x => x.bal), s.players.map(x => x.bal), '再読み込みで二重に払わない'); await c('#nx');

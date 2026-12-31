@@ -73,7 +73,7 @@
 
     load(race, res, mine = []) {
       this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
-      this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.hold = 0;
+      this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.hold = 0; this.pause = false;
       this.lat = race.horses.map((_, i) => 2 + i * 1.75); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
       const near = this.v, T = res.best, D = race.dist;
       this.k = Math.max(1.25, T * (1 - 95 / D) / (D * .025 + 20 - 11)); // 観戦時間: 1200mで約50秒、2400mで約80秒
@@ -236,6 +236,7 @@
     stop() { this.on = false; cancelAnimationFrame(this.raf); }
     loop(now) {
       if (!this.on) return; const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : .016; this.last = now;
+      if (this.pause) { this.r.render(this.scene, this.cam); this.raf = requestAnimationFrame(this.loop); return; }
       this.step(dt); this.r.render(this.scene, this.cam); this.raf = requestAnimationFrame(this.loop); this.onFrame?.(dt);
     }
     bindTouch() {

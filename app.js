@@ -2,8 +2,8 @@
 {
   const K = window.Keiba, T = K.TYPES, app = document.getElementById('app'), KEY = 'keiba-game-v1';
   const yen = n => Math.round(n).toLocaleString('ja-JP') + '円', $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const snd = window.KeibaSound, vo = window.KeibaVoice, sndBtn = () => `<button class="snd" aria-pressed="${snd.on}" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="${snd.on ? 'M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11' : 'M15.5 9.5l5 5M20.5 9.5l-5 5'}"/></svg></button>`;
-  addEventListener('click', e => { const b = e.target.closest('.snd'); if (b) { snd.toggle(); if (!snd.on) vo.stop(); b.outerHTML = sndBtn(); } const v = e.target.closest('.voi'); if (v) v.setAttribute('aria-pressed', vo.toggle()); });
+  const snd = window.KeibaSound, vo = window.KeibaVoice, mb = '<button class="mb" aria-label="メニュー"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>';
+  addEventListener('click', e => { if (e.target.closest('.mb')) menuOpen(); });
   const HEAT = ['シブい', 'これから', 'アツい', '激アツ'];
   const fresh = () => ({ v: 1, phase: 'lobby', n: 5, idx: 0, seed: 0, players: [], cart: [], draft: [], placed: [], rec: null, career: { m: 0, w: 0, races: 0, hit: 0, stake: 0, back: 0, best: 0 }, hist: [] });
   let S = fresh(), nav = ['menu'], cur = {}, race = null, res = null, cpu = [], gl = null, NET = null, netErr = '', pre = '';
@@ -24,7 +24,7 @@
   const oddsTxt = o => Array.isArray(o) ? `${o[0].toFixed(1)}〜${o[1].toFixed(1)}` : o >= 1000 ? Math.round(o).toLocaleString() : o.toFixed(1);
 
   /* ---------- 集会所 ---------- */
-  const HOME = () => goto('home'), hero = body => `<div class="hero" id="hero"><h1>競馬ゲーム</h1>${sndBtn()}</div><div class="view lobby"><div class="in">${body}</div></div>`;
+  const HOME = () => goto('home'), hero = body => `<div class="hero" id="hero"><h1>競馬ゲーム</h1>${mb}</div><div class="view lobby"><div class="in">${body}</div></div>`;
   function demo() { // 集会所の背景。集会所の中で画面が変わっても、映像はそのまま続ける
     if (gl.demo && gl.on) return gl.mount($('#hero'));
     const d = K.makeRace(77, 4), s = K.runRace(d); gl.stop(); gl.demo = true; gl.load(d, s); gl.preset = 'pack'; gl.t = 14; gl.dy = .25; gl.place(9); gl.cx = null; gl.mount($('#hero'));
@@ -32,23 +32,38 @@
   }
   function lobby() {
     if (nav[0] === 'solo') solo(); else if (nav[0] === 'multi') multi(); else {
-      app.innerHTML = hero(`<div class="modes"><button id="solo"><b>ひとりで遊ぶ</b>CPU 3人と対戦</button><button id="multi"><b>みんなで遊ぶ</b>合言葉で集まって、最大4人</button></div><button class="sec" id="vt">実況の声を試す</button><p class="fine" id="vm" role="status" hidden></p>${S.career.races ? '<button class="sec" id="rec">これまでの成績</button>' : ''}`);
-      $('#vt').onclick = voiceTest; $('#solo').onclick = () => goto('solo'); $('#multi').onclick = () => { netErr = ''; goto('multi'); }; if ($('#rec')) $('#rec').onclick = () => goto('career');
+      app.innerHTML = hero(`<div class="modes">${S.held ? `<button id="cont"><b>続きから</b>第${S.held.idx + 1}戦／全${S.held.n}戦・所持金 ${yen(S.held.players[0].bal)}</button>` : ''}<button id="solo"><b>ひとりで遊ぶ</b>CPU 3人と対戦</button><button id="multi"><b>みんなで遊ぶ</b>合言葉で集まって、最大4人</button></div>${S.career.races ? '<button class="sec" id="rec">これまでの成績</button>' : ''}`);
+      if ($('#cont')) $('#cont').onclick = resume; $('#solo').onclick = () => goto('solo'); $('#multi').onclick = () => { netErr = ''; goto('multi'); }; if ($('#rec')) $('#rec').onclick = () => goto('career');
     }
     demo();
   }
-  function voiceTest() {
-    const m = $('#vm'), t = x => { if (m.isConnected) m.textContent = x; }; m.hidden = false; if (!vo.can()) return t('このブラウザには読み上げの機能がありません。SafariかChromeで開いてください。');
-    if (!snd.on) { snd.toggle(); const b = $('.snd'); if (b) b.outerHTML = sndBtn(); } if (!vo.on) vo.toggle(); t('話しています…');
-    vo.test((ok, name, why) => t(ok ? `読み上げは動きました${name ? `（声：${name}）` : ''}。聞こえないときは、消音モードを切り、話している間に音量を上げてください。` : `声を出せませんでした（理由：${why || '不明'}）。この表示を教えてください。`));
+  /* 途中の対戦は S.held にまるごと取っておき、最初の画面の「続きから」で戻る */
+  const KEEP = ['phase', 'n', 'idx', 'seed', 'players', 'cart', 'draft', 'placed', 'rec', 'receipt', 'rc', 'kn'];
+  function goHome() { if (S.phase !== 'final') { S.held = {}; for (const k of KEEP) S.held[k] = S[k]; } S.phase = 'lobby'; save(); HOME(); }
+  function resume() { const h = S.held; S.held = null; S.online = null; S.key = ''; Object.assign(S, h); setup(); nav = ['menu']; cur = {}; save(); draw(); }
+  /* 右上のメニュー。ひとりで遊ぶときは、開いている間レースを止める */
+  function menuOpen() {
+    if ($('#sheet')) return; const inGame = S.phase !== 'lobby', racing = S.phase === 'race', d = document.createElement('div'); d.id = 'sheet'; if (racing && !S.online) { gl.pause = true; vo.stop(); snd.hush(); }
+    const close = () => { d.remove(); removeEventListener('keydown', esc); if (gl) gl.pause = false; }, esc = e => { if (e.key === 'Escape') close(); }; addEventListener('keydown', esc);
+    const opts = () => [['m', '男性（おまかせ）'], ['f', '女性（おまかせ）'], ['low', '低い声に加工'], ...vo.list().map(n => [n, n.replace(/[（(].*$/, '').trim() || n])], esc2 = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    const sw = (id, t, on) => `<button class="sw" id="${id}" role="switch" aria-checked="${on}"><span>${t}</span><i></i></button>`;
+    const paint = msg => {
+      d.innerHTML = `<div class="sb" role="dialog" aria-modal="true" aria-label="メニュー"><header><b>メニュー</b><button id="mx" aria-label="閉じる">✕</button></header>${sw('msn', '音', snd.on)}${vo.can() ? sw('mvo', '音声の実況', vo.on) : ''}
+        ${vo.can() && vo.on && snd.on ? `<p>実況の声（押すと試し聞きできます）</p><div class="vs">${opts().map(([k, t]) => `<button data-w="${esc2(k)}" aria-pressed="${vo.who === k}">${esc2(t)}</button>`).join('')}</div><p class="vm" role="status">${esc2(msg || '')}</p>` : ''}
+        ${inGame ? `<button class="bt g2" id="mhome">ホームに戻る</button><p>${S.online ? 'みんなとの対戦から抜けます。' : S.phase === 'final' ? '' : 'この対戦は保存され、「続きから」で再開できます。'}</p>` : ''}</div>`;
+      $('#mx', d).onclick = close; $('#msn', d).onclick = () => { snd.toggle(); if (!snd.on) vo.stop(); paint(); }; if ($('#mvo', d)) $('#mvo', d).onclick = () => { vo.toggle(); paint(); };
+      $$('[data-w]', d).forEach(b => b.onclick = () => { vo.set(b.dataset.w); const top = $('.vs', d).scrollTop; paint('話しています…'); $('.vs', d).scrollTop = top; vo.test((ok, name, why) => { const m = $('.vm', d); if (m) m.textContent = ok ? `いまの声：${name || '端末の標準'}` : `声を出せませんでした（理由：${why || '不明'}）`; }); });
+      const h = $('#mhome', d); if (h) h.onclick = () => { if (S.online) { if (!h.dataset.y) { h.dataset.y = 1; h.className = 'bt g4'; h.textContent = S.online.host ? '本当に戻る（全員の対戦が終わります）' : '本当に戻る（この対戦には戻れません）'; return; } close(); return leave(); } close(); goHome(); };
+    };
+    d.onclick = e => { if (e.target === d) close(); }; paint(); document.body.append(d); $('#mx', d).focus();
   }
   const segN = () => `<b>レース数</b><div class="seg" id="ns">${[3, 5, 8, 12].map(n => `<button data-n="${n}" aria-pressed="${n === S.n}">${n}</button>`).join('')}</div>`;
   function solo() {
     app.innerHTML = hero(`<div class="seats"><div><b>あなた</b>自分の目と勘で勝負</div>${K.CPUS.map(c => `<div><b>${c.name}</b>${c.note}</div>`).join('')}</div>
-      ${segN()}<button class="go" id="start"></button><button class="sec" id="home">戻る</button>`);
+      ${segN()}<button class="go" id="start"></button>${S.held ? '<p class="fine">新しく始めると、途中の対戦は消えます。</p>' : ''}<button class="sec" id="home">戻る</button>`);
     const lab = () => $('#start').textContent = `${yen(S.n * 10000)}でゲーム開始`; lab();
     $('#ns').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.n = +b.dataset.n; $$('#ns button').forEach(x => x.setAttribute('aria-pressed', x === b)); lab(); save(); };
-    $('#home').onclick = HOME; $('#start').onclick = () => { S.online = null; S.key = ''; S.seed = Math.floor(Math.random() * 1e9); S.idx = 0; S.rc = 0; S.kn = 0; const m = S.n * 10000; S.players = [{ name: 'あなた' }, ...K.CPUS.map(c => ({ name: c.name, kind: c.kind }))].map(p => ({ ...p, bal: m, start: m })); begin(); };
+    $('#home').onclick = HOME; $('#start').onclick = () => { S.held = null; S.online = null; S.key = ''; S.seed = Math.floor(Math.random() * 1e9); S.idx = 0; S.rc = 0; S.kn = 0; const m = S.n * 10000; S.players = [{ name: 'あなた' }, ...K.CPUS.map(c => ({ name: c.name, kind: c.kind }))].map(p => ({ ...p, bal: m, start: m })); begin(); };
   }
   function begin() { S.phase = 'bet'; S.cart = []; S.draft = []; S.placed = []; S.rec = null; S.players.forEach(p => p.start = p.bal); setup(); nav = ['menu']; cur = {}; save(); draw(); }
 
@@ -62,13 +77,13 @@
   /* 結果画面用の見出し */
   function top() {
     const r = ranked().find(p => p.i === 0).r;
-    return `<div class="top"><div class="in"><div class="r"><b class="race">${race.venue.name} ${S.idx + 1}R</b><b class="num" style="margin-left:auto">${yen(me().bal)}</b></div><div class="r"><small>${cond()}</small><small>第${S.idx + 1}/${S.n}戦・いま${r}位</small></div></div></div>`;
+    return `<div class="top"><div class="in"><div class="r"><b class="race">${race.venue.name} ${S.idx + 1}R</b><b class="num" style="margin-left:auto">${yen(me().bal)}</b>${mb}</div><div class="r"><small>${cond()}</small><small>第${S.idx + 1}/${S.n}戦・いま${r}位</small></div></div></div>`;
   }
   const shell = (body, foot = '') => { app.innerHTML = `${top()}<div class="view"><div class="in">${body}</div></div>${foot ? `<div class="foot"><div class="in">${foot}</div></div>` : ''}`; };
   /* 投票画面の共通の枠: 上に見出し、左上に戻る、灰色のパンくず、下に黒い帯 */
   function scr(title, crumb, body, o = {}) {
     const back = o.back === undefined ? (nav.length > 1 ? label(nav[nav.length - 2]) : '') : o.back;
-    app.innerHTML = `<div class="pat"><header>${back ? `<button class="bk" id="back">${back}</button>` : '<i></i>'}<h1>${title}</h1>${o.right ? `<button class="rt" id="right">${o.right}</button>` : '<i></i>'}</header><div class="pv"><div class="pw">${crumb ? `<div class="cr"><span>${crumb}</span>${o.cr || ''}</div>` : ''}${body}</div></div><footer><button id="tomenu">トップメニュー</button><span>所持金 <b class="num">${yen(me().bal)}</b></span></footer></div>`;
+    app.innerHTML = `<div class="pat"><header>${back ? `<button class="bk" id="back">${back}</button>` : '<i></i>'}<h1>${title}</h1><div class="hr">${o.right ? `<button class="rt" id="right">${o.right}</button>` : ''}${mb}</div></header><div class="pv"><div class="pw">${crumb ? `<div class="cr"><span>${crumb}</span>${o.cr || ''}</div>` : ''}${body}</div></div><footer><button id="tomenu">トップメニュー</button><span>所持金 <b class="num">${yen(me().bal)}</b></span></footer></div>`;
     if (back) $('#back').onclick = o.onback || (() => { nav.pop(); draw(); });
     if (o.right) $('#right').onclick = o.onright; $('#tomenu').onclick = () => goto('menu');
   }
@@ -332,7 +347,7 @@
   function raceView() {
     const mine = [...new Set(S.placed.flatMap(b => b.combos.flatMap(k => k.split(/[->]/).map(Number))))], nm = i => race.horses[i].name;
     app.innerHTML = `<div id="race"><div class="order"><div class="o">${race.horses.map(h => w8(h.no, mine.includes(h.no) ? 'me' : '')).join('')}</div><div class="t"><b id="rem" class="num"></b><br><span id="clk" class="num"></span></div></div>
-      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div class="zoom"><button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button>${sndBtn()}${vo.can() ? `<button class="voi" aria-pressed="${vo.on}" aria-label="音声の実況">実況</button>` : ''}</div><div id="telop" aria-live="polite"></div></div>
+      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div class="zoom">${mb}<button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button></div><div id="telop" aria-live="polite"></div></div>
       <div class="cams">${[['tv', '中継カメラ'], ['pack', '馬群アップ'], ['top', '俯瞰']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${k === 'tv'}">${l}</button>`).join('')}<button id="vr">リセット</button><button id="skip">結果へ</button></div>
       <div id="mine">${S.placed.map((b, i) => `<div class="bk1 k1" data-b="${i}"><div class="stub">これから</div><div class="bd"><p><b>${tname(b)}</b></p><p class="num tx">${nums(b)}</p><div class="hz">${[...new Set(b.combos.flatMap(k => k.split(/[->]/).map(Number)))].sort((x, y) => x - y).map(n => `<button data-f="${n}" aria-label="${n}番 ${nm(n - 1)}を追う">${w8(n, 's')}<small class="num"></small></button>`).join('')}</div><p class="num am1">${b.combos.length > 1 ? `${b.combos.length}組 各` : ''}${yen(b.unit)}</p></div></div>`).join('') || '<p class="none">このレースは馬券なし</p>'}</div></div>`;
     const chips = $$('.order .w8'), bdg = $$('[data-b]'), stub = bdg.map(e => $('.stub', e)), hz = bdg.map(e => $$('[data-f]', e)), strip = $('#mine'), tel = $('#telop'), say = s => { if (tel.textContent !== s) tel.textContent = s; };
@@ -384,6 +399,7 @@
     $$('.rankrow.me').forEach(e => { e.style.background = '#fff'; e.style.color = 'var(--turf)'; }); $('#again').onclick = () => { if (S.online) { S.phase = 'room'; S.fin = S.key.split(':')[0]; S.key = S.rdy = ''; save(); if (NET && NET.room) { NET.room.reopen(); return cast(); } return draw(); } S.phase = 'lobby'; nav = ['home']; save(); draw(); };
   }
   function draw() {
+    if (S.phase !== 'lobby' && $('#sheet') && !gl.pause) { const h = S.phase; if (h !== draw.p) $('#sheet').remove(); } draw.p = S.phase; // 対戦が先へ進んだら、開いたままのメニューは閉じる
     if (S.phase !== 'race' && gl) { gl.stop(); snd.endRace(); } if (S.phase !== 'race' && S.phase !== 'result') vo.stop();
     if (S.phase === 'room') return room();
     if (S.phase === 'lobby') return nav[0] === 'career' ? P.career() : lobby();
