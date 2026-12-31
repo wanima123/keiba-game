@@ -73,7 +73,7 @@
 
     load(race, res, mine = []) {
       this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
-      this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0;
+      this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.hold = 0;
       this.lat = race.horses.map((_, i) => 2 + i * 1.75); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
       const near = this.v, T = res.best, D = race.dist;
       this.k = Math.max(1.25, T * (1 - 95 / D) / (D * .025 + 20 - 11)); // 観戦時間: 1200mで約50秒、2400mで約80秒
@@ -220,12 +220,13 @@
       const t = Math.tan(hf * Math.PI / 360); c.fov = Math.min(80, 2 * Math.atan(asp < 1.25 ? t / asp : t / 1.25 * .95) * 180 / Math.PI); c.updateProjectionMatrix();
     }
     rate() { // 再生速度。ゴール前は通常の約0.16倍まで落とす
-      if (this.demo) return 1.1;
+      if (this.demo) return 1.1; if (this.hold > 0) return 0; // 発走前のファンファーレの間
       const rem = this.race.dist - this.lead, third = this.res.T[this.res.order[2] - 1], lo = .16;
       if (this.t > third + .06) return this.k * lerp(lo, .55, K.ss(0, .5, this.t - third - .06));
       return this.k * lerp(1, lo, K.ss(75, 12, rem));
     }
     step(dt) {
+      this.hold = Math.max(0, this.hold - dt);
       this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
       if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < 90; }
       const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo; h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });

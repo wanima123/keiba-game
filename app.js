@@ -2,6 +2,8 @@
 {
   const K = window.Keiba, T = K.TYPES, app = document.getElementById('app'), KEY = 'keiba-game-v1';
   const yen = n => Math.round(n).toLocaleString('ja-JP') + '円', $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const snd = window.KeibaSound, sndBtn = () => `<button class="snd" aria-pressed="${snd.on}" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="${snd.on ? 'M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11' : 'M15.5 9.5l5 5M20.5 9.5l-5 5'}"/></svg></button>`;
+  addEventListener('click', e => { const b = e.target.closest('.snd'); if (b) { snd.toggle(); b.outerHTML = sndBtn(); } });
   const HEAT = ['シブい', 'これから', 'アツい', '激アツ'];
   const fresh = () => ({ v: 1, phase: 'lobby', n: 5, idx: 0, seed: 0, players: [], cart: [], draft: [], placed: [], rec: null, career: { m: 0, w: 0, races: 0, hit: 0, stake: 0, back: 0, best: 0 }, hist: [] });
   let S = fresh(), nav = ['menu'], cur = {}, race = null, res = null, cpu = [], gl = null, NET = null, netErr = '', pre = '';
@@ -22,7 +24,7 @@
   const oddsTxt = o => Array.isArray(o) ? `${o[0].toFixed(1)}〜${o[1].toFixed(1)}` : o >= 1000 ? Math.round(o).toLocaleString() : o.toFixed(1);
 
   /* ---------- 集会所 ---------- */
-  const HOME = () => goto('home'), hero = body => `<div class="hero" id="hero"><h1>競馬ゲーム</h1></div><div class="view lobby"><div class="in">${body}</div></div>`;
+  const HOME = () => goto('home'), hero = body => `<div class="hero" id="hero"><h1>競馬ゲーム</h1>${sndBtn()}</div><div class="view lobby"><div class="in">${body}</div></div>`;
   function demo() { // 集会所の背景。集会所の中で画面が変わっても、映像はそのまま続ける
     if (gl.demo && gl.on) return gl.mount($('#hero'));
     const d = K.makeRace(77, 4), s = K.runRace(d); gl.stop(); gl.demo = true; gl.load(d, s); gl.preset = 'pack'; gl.t = 14; gl.dy = .25; gl.place(9); gl.cx = null; gl.mount($('#hero'));
@@ -166,7 +168,7 @@
       $('#fix').onclick = () => goto('menu', 'cart');
       $('#vote').onclick = () => {
         const er = t => { $('#err').textContent = t; }; if (num($('#sum')) !== tot) return er('合計金額が一致しません。'); if (tot > me().bal) return er('購入限度額を超えています。'); if (S.cart.length > 255) return er('1回に投票できるのは255件までです。');
-        S.rc = (S.rc || 0) + 1; S.kn = (S.kn || 0) + S.cart.length; me().bal -= tot; S.receipt = { no: String(S.rc).padStart(4, '0'), at: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }), tot, l: S.cart }; S.placed.push(...S.cart); S.cart = []; save(); tellBets(); goto('menu', 'receipt');
+        S.rc = (S.rc || 0) + 1; S.kn = (S.kn || 0) + S.cart.length; me().bal -= tot; S.receipt = { no: String(S.rc).padStart(4, '0'), at: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }), tot, l: S.cart }; S.placed.push(...S.cart); S.cart = []; save(); tellBets(); snd.ticket(); goto('menu', 'receipt');
       };
     },
     receipt() {
@@ -325,12 +327,12 @@
   function raceView() {
     const mine = [...new Set(S.placed.flatMap(b => b.combos.flatMap(k => k.split(/[->]/).map(Number))))], nm = i => race.horses[i].name;
     app.innerHTML = `<div id="race"><div class="order"><div class="o">${race.horses.map(h => w8(h.no, mine.includes(h.no) ? 'me' : '')).join('')}</div><div class="t"><b id="rem" class="num"></b><br><span id="clk" class="num"></span></div></div>
-      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div class="zoom"><button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button></div><div id="telop" aria-live="polite"></div></div>
+      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div class="zoom"><button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button>${sndBtn()}</div><div id="telop" aria-live="polite"></div></div>
       <div class="cams">${[['tv', '中継カメラ'], ['pack', '馬群アップ'], ['top', '俯瞰']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${k === 'tv'}">${l}</button>`).join('')}<button id="vr">リセット</button><button id="skip">結果へ</button></div>
       <div id="mine">${S.placed.map((b, i) => `<div class="bk1 k1" data-b="${i}"><div class="stub">これから</div><div class="bd"><p><b>${tname(b)}</b></p><p class="num tx">${nums(b)}</p><div class="hz">${[...new Set(b.combos.flatMap(k => k.split(/[->]/).map(Number)))].sort((x, y) => x - y).map(n => `<button data-f="${n}" aria-label="${n}番 ${nm(n - 1)}を追う">${w8(n, 's')}<small class="num"></small></button>`).join('')}</div><p class="num am1">${b.combos.length > 1 ? `${b.combos.length}組 各` : ''}${yen(b.unit)}</p></div></div>`).join('') || '<p class="none">このレースは馬券なし</p>'}</div></div>`;
     const chips = $$('.order .w8'), bdg = $$('[data-b]'), stub = bdg.map(e => $('.stub', e)), hz = bdg.map(e => $$('[data-f]', e)), strip = $('#mine'), tel = $('#telop'), say = s => { if (tel.textContent !== s) tel.textContent = s; };
     const p0 = S.placed.map(b => K.hitProb(b, race.ord)), sm = [...p0], done = S.placed.map(() => false);
-    gl.demo = false; gl.stop(); gl.load(race, res, mine); gl.mount($('#stage'));
+    gl.demo = false; gl.stop(); gl.load(race, res, mine); gl.mount($('#stage')); gl.hold = 3.5; snd.startRace(); snd.fanfare(); let gated = false, sung = false;
     const views = $$('[data-v]'), ctl = [...views, $('#vr'), $('#zi'), $('#zo')]; const mark = () => views.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === gl.preset));
     views.forEach(b => b.onclick = () => { gl.setPreset(b.dataset.v); mark(); }); $('#vr').onclick = () => { gl.resetView(); gl.setFocus(-1); }; $('#zi').onclick = () => gl.setZoom(gl.zoom * .8); $('#zo').onclick = () => gl.setZoom(gl.zoom * 1.25);
     const fc = $('#fchip'); gl.onFocus = i => { fc.hidden = i < 0; if (i >= 0) fc.textContent = `${i + 1} ${nm(i)}　✕`; }; fc.onclick = () => gl.setFocus(-1);
@@ -338,7 +340,7 @@
     const mapDots = drawMap(mine); let touched = 0; strip.onpointerdown = () => { touched = performance.now(); };
     // 熱い馬券ほど左へ。指で動かした直後は並べ替えない
     const setTk = (i, k, text) => { bdg[i].className = 'bk1 k' + k; stub[i].textContent = text; const o = { w: 0, 3: 1, 2: 2, 1: 3, 0: 4, l: 5 }[k]; if (performance.now() - touched > 3000) { bdg[i].style.order = o; if (o < 2) strip.scrollTo({ left: 0, top: 0, behavior: 'smooth' }); } };
-    const end = () => { gl.stop(); finish(); draw(); }; $('#skip').onclick = end;
+    const end = () => { gl.stop(); finish(); draw(); if (!sung && S.rec[0].stake) S.rec[0].back ? snd.win() : snd.lose(); }; $('#skip').onclick = end;
     const gapX = Math.min(33, ($('.order .o').clientWidth - 29) / 7);
     let acc = 1, ended = 0, slow = null, lastLead = -1, phase = '';
     const line = lead => {
@@ -350,15 +352,16 @@
       const q = Math.floor(lead / 130) % 3; return q === 0 ? `先頭は${nm(a[0])}、2番手に${nm(a[1])}` : q === 1 ? `中団に${nm(a[3])}、${nm(a[4])}がつけています` : `最後方は${nm(a[7])}、ここから追い込めるか`;
     };
     gl.play(dt => {
+      if (!gated && !gl.hold) { gated = true; snd.gate(); } snd.race(gl, dt, race.surface);
       acc += dt; gl.rank.forEach((i, r) => { const x = `translateX(${Math.round(r * gapX)}px)`; if (chips[i].dataset.x !== x) chips[i].style.transform = chips[i].dataset.x = x; });
       const rem = Math.max(0, race.dist - gl.lead), tt = Math.min(gl.t, res.best); $('#rem').textContent = rem > 0 ? `残り${Math.ceil(rem)}m` : 'ゴール'; $('#clk').textContent = `${Math.floor(tt / 60)}:${(tt % 60).toFixed(1).padStart(4, '0')}`;
       const lk = !!gl.slow; if (lk !== slow) { slow = lk; ctl.forEach(b => b.disabled = lk); $('#mp').style.opacity = lk ? 0 : 1; if (lk && gl.focus >= 0) gl.setFocus(-1); }
       if (acc > .35) {
         acc = 0; say(line(gl.lead)); const L = K.liveOrders(race, res, Math.min(gl.t, res.best));
-        S.placed.forEach((b, i) => { if (done[i]) return; sm[i] += (K.hitProb(b, L.ord) - sm[i]) * .45; const h = K.heat(sm[i], p0[i], L.prog); if (+bdg[i].dataset.h !== h) { bdg[i].dataset.h = h; setTk(i, h, HEAT[h]); } });
+        S.placed.forEach((b, i) => { if (done[i]) return; sm[i] += (K.hitProb(b, L.ord) - sm[i]) * .45; const h = K.heat(sm[i], p0[i], L.prog); if (+bdg[i].dataset.h !== h) { if (h > (+bdg[i].dataset.h || 1)) snd.hot(h); bdg[i].dataset.h = h; setTk(i, h, HEAT[h]); } });
         const rk = []; gl.rank.forEach((x, r) => rk[x] = r + 1); S.placed.forEach((b, i) => { if (!done[i]) hz[i].forEach(e => { const r = rk[e.dataset.f - 1]; e.lastChild.textContent = r + '番手'; e.classList.toggle('in', r <= T[b.type].need); }); });
       }
-      S.placed.forEach((b, i) => { if (done[i] || gl.crossed.length < T[b.type].need) return; done[i] = true; const z = K.settle([b], res); setTk(i, z.back ? 'w' : 'l', z.back ? '当選' : '落選'); if (z.back) $('.am1', bdg[i]).textContent = '払戻 ' + yen(z.back);
+      S.placed.forEach((b, i) => { if (done[i] || gl.crossed.length < T[b.type].need) return; done[i] = true; const z = K.settle([b], res); setTk(i, z.back ? 'w' : 'l', z.back ? '当選' : '落選'); if (z.back && !sung) { sung = true; snd.win(); } if (z.back) $('.am1', bdg[i]).textContent = '払戻 ' + yen(z.back);
         hz[i].forEach(e => { const r = res.order.indexOf(+e.dataset.f) + 1; e.lastChild.textContent = r + '着'; e.classList.toggle('in', r <= T[b.type].need); }); });
       mapDots();
       if (gl.crossed.length === 8 && (ended += dt) > 2.6) end();
@@ -382,7 +385,7 @@
     $$('.rankrow.me').forEach(e => { e.style.background = '#fff'; e.style.color = 'var(--turf)'; }); $('#again').onclick = () => { if (S.online) { S.phase = 'room'; S.fin = S.key.split(':')[0]; S.key = S.rdy = ''; save(); if (NET && NET.room) { NET.room.reopen(); return cast(); } return draw(); } S.phase = 'lobby'; nav = ['home']; save(); draw(); };
   }
   function draw() {
-    if (S.phase !== 'race' && gl) { gl.stop(); }
+    if (S.phase !== 'race' && gl) { gl.stop(); snd.endRace(); }
     if (S.phase === 'room') return room();
     if (S.phase === 'lobby') return nav[0] === 'career' ? P.career() : lobby();
     if (S.phase === 'bet') { const [p, arg] = nav[nav.length - 1].split(':'); return P[p](arg); } if (S.phase === 'race') return raceView(); if (S.phase === 'result') return result(); final();

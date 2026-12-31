@@ -1,0 +1,59 @@
+/* 音。音源ファイルは使わず、すべてWeb Audioでその場で作る。曲はすべてこのゲームのオリジナル。
+   音が使えない端末や、まだ一度も画面に触れていないときは、何も鳴らさずに進む。 */
+(function () {
+  const KEY = 'keiba-sound', AC = window.AudioContext || window.webkitAudioContext;
+  let on = true, c = null, out, crowd, muf, noise, thud = [], step = [], beat = 0, last = 0, live = false, roar = 0;
+  try { on = localStorage.getItem(KEY) !== '0'; } catch (e) { }
+  const ok = () => on && c && c.state === 'running', clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+  function make() {
+    if (c || !AC) return; c = new AC(); const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; out = c.createGain(); out.gain.value = on ? .8 : 0; out.connect(comp); comp.connect(c.destination);
+    const sr = c.sampleRate, buf = (sec, f) => { const b = c.createBuffer(1, sr * sec | 0, sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = f(i / sr, i); return b; };
+    noise = buf(3, () => Math.random() * 2 - 1);
+    for (let k = 0; k < 4; k++) { let lp = 0, ph = 0; thud.push(buf(.16, t => { lp += ((Math.random() * 2 - 1) - lp) * .16; ph += 2 * Math.PI * (70 + 130 * Math.exp(-t * 45) + k * 7) / sr; return (Math.sin(ph) * .75 * Math.exp(-t * 34) + lp * 1.5 * Math.exp(-t * 48)) * Math.min(1, t * 900); })); }
+    // 歓声: 雑音を声の高さの帯に絞り、うねらせて重ねる
+    muf = c.createBiquadFilter(); muf.type = 'lowpass'; muf.frequency.value = 6000; crowd = c.createGain(); crowd.gain.value = 0; muf.connect(crowd); crowd.connect(out);
+    [[520, .8, .9, .31], [980, 1.1, .7, .47], [1750, 1.4, .35, .73], [2900, 1.2, .12, 1.1]].forEach(([f, q, g, lfo], i) => {
+      const s = c.createBufferSource(); s.buffer = noise; s.loop = true; s.playbackRate.value = .9 + i * .07; const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const v = c.createGain(); v.gain.value = g;
+      const o = c.createOscillator(), d = c.createGain(); o.frequency.value = lfo; d.gain.value = g * .35; o.connect(d); d.connect(v.gain); o.start(); s.connect(b); b.connect(v); v.connect(muf); s.start();
+    });
+  }
+  function unlock() { make(); if (c && c.state !== 'running' && document.visibilityState === 'visible') c.resume().catch(() => { }); }
+  // iPhoneは指で触れた瞬間でないと音を出せないので、触れるたびに起こす
+  for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(e, unlock, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!c) return; if (document.visibilityState === 'visible') c.resume().catch(() => { }); else c.suspend().catch(() => { }); });
+  addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b && !b.disabled) tone(b.classList.contains('go') ? 880 : 1250, 0, .035, .05, 'triangle'); }, true);
+
+  function tone(f, at, len, vol, type = 'sine', to) { if (!ok()) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0005, t + len); o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02); }
+  function hit(b, vol, rate = 1, at = 0) { if (!ok()) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(out); s.start(c.currentTime + at); }
+  function brass(n, at, len, vol) { // のこぎり波2本を、明るさを変えながら鳴らして金管らしくする
+    if (!ok()) return; const t = c.currentTime + at, f = 440 * 2 ** ((n - 69) / 12), lp = c.createBiquadFilter(), g = c.createGain(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * 1.5, t); lp.frequency.linearRampToValueAtTime(f * 6, t + .05); lp.frequency.linearRampToValueAtTime(f * 3.2, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .025); g.gain.setValueAtTime(vol * .85, t + Math.max(.03, len - .05)); g.gain.linearRampToValueAtTime(0, t + len); lp.connect(g); g.connect(out); for (const d of [-4, 5]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(lp); o.start(t); o.stop(t + len + .02); }
+  }
+  const to = (p, v, s) => p.setTargetAtTime(v, c.currentTime, s);
+
+  const api = {
+    get on() { return on; },
+    toggle() { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { } unlock(); if (c) to(out.gain, on ? .8 : 0, .02); return on; },
+    /* 発走前のファンファーレ(約3.2秒) */
+    fanfare() { const q = .135; [[65, 0, 1], [65, 1, 1], [70, 2, 2], [69, 4, 1], [70, 5, 1], [74, 6, 3], [72, 9, 1], [70, 10, 2], [75, 12, 2], [74, 14, 1], [75, 15, 1], [77, 16, 7]].forEach(([n, a, l]) => { brass(n, a * q, l * q * .94, .13); brass(n - (n > 73 ? 4 : 5), a * q, l * q * .94, .07); }); [[46, 0, 5.6], [51, 6, 5.6], [53, 12, 3.7], [46, 16, 7]].forEach(([n, a, l]) => brass(n, a * q, l * q, .1)); for (const a of [0, 6, 12, 16]) hit(thud[0], .8, .6, a * q); },
+    gate() { if (!ok()) return; const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = noise; b.type = 'bandpass'; b.frequency.value = 2100; b.Q.value = .8; g.gain.setValueAtTime(.6, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); s.connect(b); b.connect(g); g.connect(out); s.start(t, 1, .25); hit(thud[1], 1, 1.3); tone(330, 0, .18, .12, 'square', 190); },
+    startRace() { step = []; beat = 0; roar = 0; live = true; },
+    /* 毎フレーム呼ぶ。足音は実際の馬の位置から、カメラに近い4頭ぶんだけ鳴らす */
+    race(gl, dt, surface) {
+      if (!live || !ok()) return; const rem = gl.race.dist - gl.lead, near = gl.h.map((h, i) => [h.G.position.distanceTo(gl.cam.position), i]).sort((a, b) => a[0] - b[0]);
+      near.forEach(([d, i], k) => { const p = gl.x[i] / 7.6 + i * .37, n = Math.floor(p * 2), was = step[i]; step[i] = n; if (k > 3 || was === undefined || n <= was || gl.lead < 1) return; const v = clamp(9 / (d + 5), .05, .75) * (.8 + Math.random() * .4), r = (surface === '芝' ? .92 : 1.12) * (gl.slow ? .72 : 1) * (.93 + Math.random() * .14); hit(thud[i % 4], v, r); hit(thud[(i + 1) % 4], v * .75, r * 1.08, gl.slow ? .16 : .045); });
+      const goal = gl.crossed.length > 0; if (goal && !roar) { roar = 1; api.goal(); } roar *= Math.exp(-dt / 3.5);
+      const v = goal ? .1 + .5 * roar : gl.slow ? .1 : .035 + .2 * clamp((620 - rem) / 480, 0, 1); to(crowd.gain, v, goal ? .08 : .3); to(muf.frequency, goal ? 6500 : gl.slow ? 420 : 3800, goal ? .05 : .25);
+      if (gl.slow && !goal && rem < 60) { beat -= dt; if (beat <= 0) { beat = .82; hit(thud[0], 1.1, .55); hit(thud[2], .7, .5, .2); } } // スロー中は心臓の音
+    },
+    endRace() { live = false; if (c) to(crowd.gain, 0, .5); },
+    goal() { [70, 74, 77].forEach(n => brass(n, 0, .5, .07)); tone(1865, 0, .9, .07); tone(2794, .02, .7, .04); },
+    hot(h) { if (h === 3) [784, 988, 1319].forEach((f, i) => tone(f, i * .07, .2, .1, 'triangle')); else if (h === 2) tone(784, 0, .16, .07, 'triangle', 988); },
+    win() { [70, 74, 77, 82, 86].forEach((n, i) => { const f = 440 * 2 ** ((n - 57) / 12); tone(f, .1 + i * .085, .55, .24, 'triangle'); tone(f * 2, .1 + i * .085, .3, .08); }); [58, 65, 70, 74].forEach(n => brass(n, .56, .8, .1)); },
+    lose() { brass(58, 0, .24, .07); brass(57, .26, .24, .07); brass(53, .52, .6, .07); },
+    ticket() { tone(1568, 0, .35, .1); tone(2093, .09, .5, .1); },
+    level() { if (!c) return 0; if (!api.an) { api.an = c.createAnalyser(); api.an.fftSize = 8192; out.connect(api.an); } const d = new Float32Array(8192); api.an.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, b) => a + b * b, 0) / d.length); } // 確認用
+  };
+  window.KeibaSound = api;
+})();
