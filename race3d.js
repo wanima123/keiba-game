@@ -1,0 +1,262 @@
+/* 3Dのレース映像。計算は engine.js、ここは描画とカメラだけ。 */
+(function () {
+  const K = window.Keiba, T3 = window.THREE;
+  const WAKU = ['#ffffff', '#1c1c1e', '#e0242b', '#1f5fd0', '#f6d21c', '#1d9a4a', '#f28a1b', '#f58fb4'];
+  const INK = ['#111', '#fff', '#fff', '#fff', '#111', '#fff', '#111', '#111'];
+  const COAT = [['#9a4f22', '#c98a4b'], ['#5d3019', '#1b120d'], ['#3a2017', '#120c0a'], ['#c9c9c6', '#8f9092'], ['#211d1e', '#0c0b0c'], ['#7c3e1d', '#1c110b']];
+  const W = 20, SKY = {
+    day: { top: '#2f86d6', low: '#cfe9f7', sun: 2.5, amb: 1.5, sunc: '#fff4dc', grass: 1 },
+    dusk: { top: '#4a5fa8', low: '#ffb27a', sun: 2.3, amb: 1.25, sunc: '#ffc08a', grass: .95 },
+    night: { top: '#0b1734', low: '#2c4a78', sun: 2.1, amb: 1.2, sunc: '#e6efff', grass: .8 }
+  };
+  const lerp = (a, b, t) => a + (b - a) * t, V = (x, y, z) => new T3.Vector3(x, y, z);
+
+  function merge(parts) { // [geometry, color, position, rotation, scale] を頂点色つきの1つにまとめる
+    const P = [], Nn = [], C = [], m = new T3.Matrix4(), q = new T3.Quaternion(), col = new T3.Color();
+    for (const [g0, c, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]] of parts) {
+      const g = g0.index ? g0.toNonIndexed() : g0.clone();
+      m.compose(V(...p), q.setFromEuler(new T3.Euler(...r)), V(...s)); g.applyMatrix4(m); col.set(c);
+      const a = g.attributes.position.array, n = g.attributes.normal.array;
+      for (let i = 0; i < a.length; i++) { P.push(a[i]); Nn.push(n[i]); }
+      for (let i = 0; i < a.length / 3; i++) C.push(col.r, col.g, col.b);
+    }
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T3.Float32BufferAttribute(Nn, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(C, 3));
+    return g;
+  }
+  function tex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T3.CanvasTexture(c); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 4; return t; }
+
+  class Race3D {
+    constructor() {
+      this.r = new T3.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      this.el = this.r.domElement; this.el.className = 'gl';
+      this.cam = new T3.PerspectiveCamera(45, 1, .3, 1500);
+      this.mat = new T3.MeshLambertMaterial({ vertexColors: true });
+      this.preset = 'tv'; this.resetView(); this.focus = -1; this.bindTouch();
+      this.loop = this.loop.bind(this);
+      this.ro = new ResizeObserver(() => this.size());
+    }
+    mount(host) { host.prepend(this.el); this.ro.disconnect(); this.ro.observe(host); this.host = host; this.size(); }
+    size() {
+      const h = this.host; if (!h || !h.clientWidth || !h.clientHeight) return;
+      this.r.setSize(h.clientWidth, h.clientHeight, false); this.cam.aspect = h.clientWidth / h.clientHeight; this.cam.updateProjectionMatrix();
+      if (!this.on && this.scene) this.r.render(this.scene, this.cam);
+    }
+    resetView() { this.dy = 0; this.dp = 0; this.zoom = 1; }
+    setPreset(p) { this.preset = p; this.resetView(); }
+
+    /* ---- コース座標: s=1周の中での位置, lat=内ラチからの距離 ---- */
+    at(s, lat) {
+      const { L, R, dir } = this.v, A = Math.PI * R; s = ((s % this.lap) + this.lap) % this.lap; const r = R + lat; let x, z, hx, hz;
+      if (s < L) { x = -L / 2 + s; z = r; hx = 1; hz = 0; }
+      else if (s < L + A) { const f = (s - L) / R; x = L / 2 + r * Math.sin(f); z = r * Math.cos(f); hx = Math.cos(f); hz = -Math.sin(f); }
+      else if (s < 2 * L + A) { x = L / 2 - (s - L - A); z = -r; hx = -1; hz = 0; }
+      else { const f = (s - 2 * L - A) / R; x = -L / 2 - r * Math.sin(f); z = -r * Math.cos(f); hx = -Math.cos(f); hz = Math.sin(f); }
+      return { x: x * dir, z, hx: hx * dir, hz, ox: -hz * dir, oz: hx }; // o = 外向き
+    }
+    ribbon(a, b, y, color, n = 260) {
+      const P = [], C = [], c = new T3.Color(), up = [];
+      for (let i = 0; i < n; i++) {
+        const s0 = this.lap * i / n, s1 = this.lap * (i + 1) / n, p = [this.at(s0, a), this.at(s0, b), this.at(s1, a), this.at(s1, b)];
+        c.set(typeof color === 'function' ? color(i, s0) : color);
+        for (const k of this.v.dir > 0 ? [0, 1, 2, 2, 1, 3] : [0, 2, 1, 2, 3, 1]) { P.push(p[k].x, y, p[k].z); C.push(c.r, c.g, c.b); up.push(0, 1, 0); }
+      }
+      const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(C, 3)); g.setAttribute('normal', new T3.Float32BufferAttribute(up, 3));
+      return new T3.Mesh(g, this.flat);
+    }
+    inst(g, list, color) { // list: [x,y,z,sx,sy,sz,ry,color]
+      const m = new T3.InstancedMesh(g, new T3.MeshLambertMaterial({ color: color || '#fff' }), list.length), o = new T3.Object3D(), c = new T3.Color();
+      list.forEach((a, i) => { o.position.set(a[0], a[1], a[2]); o.scale.set(a[3], a[4], a[5]); o.rotation.set(0, a[6] || 0, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (a[7]) m.setColorAt(i, c.set(a[7])); });
+      m.frustumCulled = false; this.scene.add(m); return m;
+    }
+
+    load(race, res, mine = []) {
+      this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
+      this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0;
+      this.lat = race.horses.map((_, i) => 2 + i * 1.75); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
+      const near = this.v, T = res.best, D = race.dist;
+      this.k = Math.max(1.25, T * (1 - 95 / D) / (D * .025 + 20 - 11)); // 観戦時間: 1200mで約50秒、2400mで約80秒
+      const sc = this.scene = new T3.Scene(), sk = SKY[race.sky]; this.flat = new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide });
+      sc.background = new T3.Color(sk.low); sc.fog = new T3.Fog(sk.low, 260, 900);
+      sc.add(new T3.HemisphereLight('#eaf4ff', '#5d7a45', sk.amb)); const sun = new T3.DirectionalLight(sk.sunc, sk.sun); sun.position.set(-60, 110, 90); sc.add(sun);
+      sc.add(new T3.Mesh(new T3.SphereGeometry(1100, 24, 12), new T3.ShaderMaterial({ side: T3.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T3.Color(sk.top) }, b: { value: new T3.Color(sk.low) } }, vertexShader: 'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a,b;varying float h;void main(){gl_FragColor=vec4(mix(b,a,smoothstep(.0,.5,h)),1.);\n#include <colorspace_fragment>\n}' })));
+      const rnd = K.rng(race.seed + 5), g = c => '#' + new T3.Color(c).multiplyScalar(sk.grass).getHexString();
+      const ground = new T3.Mesh(new T3.CircleGeometry(1000, 48), new T3.MeshLambertMaterial({ color: g('#5f9a45') })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.12; sc.add(ground);
+      const dirt = race.surface === 'ダート', wet = race.going === '重' ? .78 : race.going === '稍重' ? .89 : 1, dc = (a) => '#' + new T3.Color(a).multiplyScalar(wet * (sk.grass + .05)).getHexString();
+      sc.add(this.ribbon(0, W, 0, dirt ? (i => dc(i % 2 ? '#b98f62' : '#b48a5d')) : (i => g(Math.floor(i / 5) % 2 ? '#4fa03c' : '#62b248'))));
+      sc.add(this.ribbon(-19, -4, -.05, dirt ? (i => g(Math.floor(i / 5) % 2 ? '#4a9639' : '#58a442')) : '#b89268'));
+      sc.add(this.ribbon(W + 4, W + 11, -.04, '#c9c6bd'));
+      // 柵
+      for (const lat of [0, W]) {
+        const pts = []; for (let i = 0; i <= 200; i++) { const p = this.at(this.lap * i / 200, lat); pts.push(V(p.x, 1.12, p.z)); }
+        sc.add(new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts, true), 400, .075, 5, true), new T3.MeshLambertMaterial({ color: '#fff' })));
+        const l = []; for (let s = 0; s < this.lap; s += 4) { const p = this.at(s, lat - (lat ? -.25 : .25)); l.push([p.x, .55, p.z, .09, 1.1, .09]); } this.inst(new T3.BoxGeometry(1, 1, 1), l);
+      }
+      // 距離標(ゴールまでの残り)
+      for (let d = 200; d <= Math.min(1000, this.lap - 60); d += 200) {
+        const p = this.at(this.fin - d, -1.4), m = new T3.Mesh(new T3.CylinderGeometry(.13, .13, 4, 8), new T3.MeshLambertMaterial({ color: '#e0242b' })); m.position.set(p.x, 2, p.z); sc.add(m);
+        const sp = new T3.Sprite(new T3.SpriteMaterial({ map: tex(128, 128, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill(); c.fillStyle = '#e0242b'; c.font = '900 72px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(d / 200, 64, 68); }) })); sp.scale.set(2, 2, 1); sp.position.set(p.x, 4.7, p.z); sc.add(sp);
+      }
+      this.scenery(rnd, g, sk); this.goal(); this.gate();
+      this.h = race.horses.map((h, i) => this.horse(h, i, mine.includes(h.no)));
+      this.place(0); this.camera(1); this.r.render(sc, this.cam); this.size();
+    }
+    scenery(rnd, g, sk) {
+      const sc = this.scene, { L, R, dir } = this.v, z0 = R + W + 14, night = this.race.sky === 'night';
+      // スタンド
+      const st = []; for (let i = 0; i < 9; i++) st.push([new T3.BoxGeometry(L * .8, 1.1, 2.6), i % 2 ? '#d9dee0' : '#c8ced2', [L * .06 * dir, .55 + i * 1.1, z0 + i * 2.5]]);
+      st.push([new T3.BoxGeometry(L * .8, 13, 3), '#eef1f1', [L * .06 * dir, 10, z0 + 25]], [new T3.BoxGeometry(L * .82, .7, 25), '#d5202c', [L * .06 * dir, 18, z0 + 13], [-.1, 0, 0]], [new T3.BoxGeometry(L * .82, 1.5, .4), '#fff', [L * .06 * dir, 16.7, z0 + .6]]);
+      for (let i = 0; i < 9; i++) st.push([new T3.CylinderGeometry(.35, .35, 17, 8), '#eef1f1', [(L * .06 + (i / 8 - .5) * L * .78) * dir, 9, z0 + 15]]);
+      sc.add(new T3.Mesh(merge(st), this.mat));
+      const cr = [], pal = ['#e85d5d', '#f4f1e6', '#3d6fb8', '#f2c230', '#363b45', '#8bc1d9', '#ef8f4e', '#dcdcdc'];
+      for (let i = 0; i < 1500; i++) { const row = rnd.int(0, 8); cr.push([(L * .06 + (rnd() - .5) * L * .78) * dir, 1.55 + row * 1.1, z0 + row * 2.5 - .3, .5, .95 + rnd() * .3, .4, 0, rnd.pick(pal)]); }
+      for (let i = 0; i < 500; i++) cr.push([(L * .1 + (rnd() - .5) * L * .75) * dir, .7, R + W + 4.5 + rnd() * 5, .5, 1.5 + rnd() * .3, .4, 0, rnd.pick(pal)]);
+      this.inst(new T3.CapsuleGeometry(.5, .5, 2, 6), cr);
+      // 木・植え込み・池・丘
+      const tr = [], tk = []; const tree = (x, z, s) => { tk.push([x, 1.3 * s, z, .35 * s, 2.6 * s, .35 * s]); const c = rnd.pick(['#2f6f35', '#3c8240', '#28603a', '#4c8d3c']); tr.push([x, 4 * s, z, 2.3 * s, 2.7 * s, 2.3 * s, rnd() * 6, g(c)], [x + s, 3.2 * s, z + .6 * s, 1.6 * s, 1.7 * s, 1.6 * s, 0, g(c)]); };
+      for (let i = 0; i < 46; i++) { const x = (rnd() - .5) * (L + R * .8), z = (rnd() - .5) * R * 1.1; if (Math.hypot(x / (L * .3), z / (R * .36)) > 1.25) tree(x, z, .7 + rnd() * .5); }
+      for (let i = 0; i < 120; i++) { const s = L + 10 + rnd() * (this.lap - L - 20), p = this.at(s, W + 18 + rnd() * 45); tree(p.x, p.z, 1 + rnd() * 1.1); }
+      this.inst(new T3.IcosahedronGeometry(1, 2), tr); this.inst(new T3.CylinderGeometry(.6, 1, 1, 6), tk, '#6b4a30');
+      const pond = new T3.Mesh(new T3.CircleGeometry(1, 40), new T3.MeshLambertMaterial({ color: sk.top, emissive: sk.top, emissiveIntensity: .35 })); pond.rotation.x = -Math.PI / 2; pond.scale.set(L * .27, R * .3, 1); pond.position.y = -.08; sc.add(pond);
+      const hl = []; for (let i = 0; i < 26; i++) { const a = Math.PI + (i / 25) * Math.PI; hl.push([Math.cos(a) * 620, -12, Math.sin(a) * 560 - 60, 150 + rnd() * 90, 34 + rnd() * 44, 70, 0, i % 2 ? g('#5c8f78') : g('#4d8070')]); } this.inst(new T3.SphereGeometry(1, 18, 10), hl);
+      if (night) { const lp = [], hd = []; for (let i = 0; i < 26; i++) { const p = this.at(this.lap * i / 26, -22); lp.push([p.x, 11, p.z, .3, 22, .3]); hd.push([p.x, 22, p.z, 3, 1.4, 3]); } this.inst(new T3.BoxGeometry(1, 1, 1), lp, '#93a0b5'); const m = this.inst(new T3.BoxGeometry(1, 1, 1), hd); m.material = new T3.MeshBasicMaterial({ color: '#fffbe0', fog: false }); }
+    }
+    goal() {
+      const sc = this.scene, a = this.at(this.fin, 0), dir = this.v.dir, G = this.goalG = new T3.Group();
+      const line = new T3.Mesh(new T3.PlaneGeometry(.45, W), new T3.MeshBasicMaterial({ color: '#fff' })); line.rotation.x = -Math.PI / 2; line.position.set(a.x, .03, a.z + W / 2); sc.add(line);
+      // ゴール板の後ろに立つ赤い馬蹄アーチ(真横のカメラに正面を向ける)
+      const shape = new T3.Shape(), ro = 4.3, ri = 3.15, e = 2.25;
+      for (let i = 0; i <= 48; i++) { const t = -Math.PI / 2 + Math.PI * .16 + (Math.PI * 1.68) * i / 48; shape[i ? 'lineTo' : 'moveTo'](Math.cos(t) * ro, Math.sin(t) * ro * 1.06); }
+      for (let i = 48; i >= 0; i--) { const t = -Math.PI / 2 + Math.PI * .2 + (Math.PI * 1.6) * i / 48; shape.lineTo(Math.cos(t) * ri, Math.sin(t) * ri * 1.06); }
+      const arch = new T3.Mesh(new T3.ExtrudeGeometry(shape, { depth: .7, bevelEnabled: true, bevelSize: .1, bevelThickness: .1, bevelSegments: 2 }), new T3.MeshLambertMaterial({ color: '#d5202c', emissive: '#5c0a10', emissiveIntensity: .5 })); arch.position.y = 4.6; G.add(arch);
+      const star = new T3.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .15 : .36, t = Math.PI / 2 + i * Math.PI / 5; star[i ? 'lineTo' : 'moveTo'](Math.cos(t) * r, Math.sin(t) * r); }
+      const sg = new T3.ShapeGeometry(star), sm = new T3.MeshBasicMaterial({ color: '#fff' });
+      for (let i = 0; i < 9; i++) { const t = -Math.PI / 2 + Math.PI * (.3 + 1.4 * i / 8), m = new T3.Mesh(sg, sm), r = (ro + ri) / 2; m.position.set(Math.cos(t) * r, 4.6 + Math.sin(t) * r * 1.06, .83); G.add(m); }
+      const sign = new T3.Mesh(new T3.PlaneGeometry(5.6, 1.6), new T3.MeshBasicMaterial({ map: tex(700, 200, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.fillStyle = '#d5202c'; c.fillRect(12, 12, w - 24, h - 24); c.fillStyle = '#fff'; c.font = '900 150px "Arial Black",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GOAL', w / 2, h / 2 + 8); }) })); sign.position.set(0, 4.9, .9); G.add(sign);
+      const pole = new T3.Mesh(merge([0, 1, 2, 3, 4, 5].map(i => [new T3.CylinderGeometry(.16, .16, .62, 10), i % 2 ? '#fff' : '#d5202c', [0, .31 + i * .62, 0]])), this.mat); pole.position.set(0, 0, 2.2); G.add(pole);
+      G.position.set(a.x, 0, a.z - 3); sc.add(G);
+    }
+    gate() {
+      const G = this.gateG = new T3.Group(), p = []; const w = 1.75;
+      for (let i = 0; i <= 8; i++) p.push([new T3.BoxGeometry(3.4, 2.5, .12), i % 2 ? '#f3f5f4' : '#1d7a48', [0, 1.25, (i - .5) * w]]);
+      p.push([new T3.BoxGeometry(3.4, .8, w * 8 + .2), '#1d7a48', [0, 2.9, 3.5 * w]], [new T3.BoxGeometry(3.5, .16, w * 8 + .3), '#fff', [0, 3.35, 3.5 * w]]);
+      G.add(new T3.Mesh(merge(p), this.mat));
+      const a = this.at(this.start, 2); G.position.set(a.x - a.hx * .4, 0, a.z - a.hz * .4); G.rotation.y = Math.atan2(-a.hz, a.hx); if (this.v.dir < 0) G.scale.z = -1; this.scene.add(G);
+      if (this.v.dir < 0) G.children[0].material = this.flat;
+    }
+    horse(h, i, mine) {
+      const G = new T3.Group(), B = new T3.Group(), [c, dk] = COAT[h.coat], col = WAKU[i], S = (a, b, d) => { const g = new T3.SphereGeometry(1, 14, 10); g.scale(a, b, d); return g; }, sub = i === 1 ? '#f1f1f1' : i === 0 ? '#c9d2d8' : '#ffffff';
+      const cap = (r, l) => new T3.CapsuleGeometry(r, l, 3, 8);
+      B.add(new T3.Mesh(merge([
+        [S(.92, .37, .3), c, [0, 1.3, 0]], [S(.46, .43, .33), c, [-.62, 1.33, 0]], [S(.42, .43, .29), c, [.6, 1.3, 0]],
+        [new T3.BoxGeometry(.62, .42, .66), '#ffffff', [-.02, 1.42, 0]], [new T3.BoxGeometry(.3, .1, .4), '#3a2a20', [.08, 1.68, 0]],
+        // 騎手
+        [cap(.1, .32), '#ffffff', [.02, 1.8, .24], [0, 0, 1]], [cap(.1, .32), '#ffffff', [.02, 1.8, -.24], [0, 0, 1]],
+        [cap(.075, .26), '#1a1a1a', [-.06, 1.55, .33], [0, 0, -.7]], [cap(.075, .26), '#1a1a1a', [-.06, 1.55, -.33], [0, 0, -.7]],
+        [cap(.18, .42), col, [.18, 2.08, 0], [0, 0, -1.12]], [new T3.CylinderGeometry(.196, .196, .13, 12), sub, [.18, 2.08, 0], [0, 0, -1.12]],
+        [cap(.065, .4), col, [.52, 1.95, .17], [0, 0, 1.05]], [cap(.065, .4), col, [.52, 1.95, -.17], [0, 0, 1.05]],
+        [S(.135, .14, .125), '#e9b78e', [.55, 2.27, 0]], [S(.165, .135, .155), col, [.54, 2.35, 0]], [new T3.BoxGeometry(.17, .03, .2), col, [.7, 2.32, 0]]
+      ]), this.mat));
+      const num = tex(128, 96, (x, w, hh) => { x.fillStyle = col; x.fillRect(0, 0, w, hh); x.fillStyle = INK[i]; x.font = '900 82px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, w / 2, hh / 2 + 6); }), nm = new T3.MeshLambertMaterial({ map: num });
+      for (const z of [1, -1]) { const m = new T3.Mesh(new T3.PlaneGeometry(.58, .4), nm); m.position.set(-.02, 1.42, z * .336); if (z < 0) m.rotation.y = Math.PI; B.add(m); }
+      const N = new T3.Group(); N.position.set(.82, 1.46, 0);
+      N.add(new T3.Mesh(merge([
+        [new T3.CylinderGeometry(.13, .27, .95, 10), c, [.3, .3, 0], [0, 0, -.8], [1, 1, .72]], [S(.2, .16, .125), c, [.68, .66, 0]], [new T3.CylinderGeometry(.075, .13, .42, 9), c, [.88, .53, 0], [0, 0, -2.2], [1, 1, .85]], [S(.09, .08, .075), dk, [1.04, .42, 0]],
+        [new T3.ConeGeometry(.05, .17, 6), c, [.58, .84, .07]], [new T3.ConeGeometry(.05, .17, 6), c, [.58, .84, -.07]], [new T3.BoxGeometry(.12, .86, .05), dk, [.2, .46, 0], [0, 0, -.8]],
+        [S(.03, .03, .02), '#0a0a0a', [.76, .69, .115]], [S(.03, .03, .02), '#0a0a0a', [.76, .69, -.115]], ...(i % 3 === 0 ? [[S(.13, .03, .04), '#ffffff', [.83, .68, 0], [0, 0, -.7]]] : []),
+        [new T3.CylinderGeometry(.115, .115, .035, 9), col, [.9, .515, 0], [0, 0, -2.2]]
+      ]), this.mat)); B.add(N);
+      const tail = new T3.Group(); tail.position.set(-1.02, 1.5, 0); tail.add(new T3.Mesh(merge([[cap(.085, .55), dk, [-.3, -.16, 0], [0, 0, -1.05]], [S(.12, .24, .08), dk, [-.55, -.36, 0], [0, 0, -.8]]]), this.mat)); B.add(tail);
+      const up = merge([[new T3.CylinderGeometry(.13, .07, .6, 8), c, [0, -.26, 0]]]), lo = merge([[new T3.CylinderGeometry(.062, .045, .5, 7), i % 2 ? dk : c, [0, -.24, 0]], [new T3.CylinderGeometry(.06, .085, .12, 8), '#17120f', [.02, -.52, 0]]]);
+      const legs = [[-.68, .17, 0, 1], [-.68, -.17, .13, 1], [.62, .15, .5, 0], [.62, -.15, .63, 0]].map(([x, z, ph, hind]) => { const a = new T3.Group(), b = new T3.Group(); a.position.set(x, 1.1, z); b.position.y = -.53; a.add(new T3.Mesh(up, this.mat), b); b.add(new T3.Mesh(lo, this.mat)); B.add(a); return { a, b, ph, hind }; });
+      G.add(B);
+      const sh = new T3.Mesh(new T3.CircleGeometry(1, 20), new T3.MeshBasicMaterial({ color: '#0b1a08', transparent: true, opacity: .34, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.set(1.35, .48, 1); sh.position.y = .025; G.add(sh);
+      const tag = new T3.Sprite(new T3.SpriteMaterial({ depthTest: false, transparent: true, map: tex(128, 160, (x) => { if (mine) { x.fillStyle = '#d5202c'; x.beginPath(); x.moveTo(40, 118); x.lineTo(88, 118); x.lineTo(64, 156); x.fill(); } x.fillStyle = mine ? '#d5202c' : 'rgba(10,30,18,.55)'; x.beginPath(); x.roundRect(4, 4, 120, 116, 26); x.fill(); x.fillStyle = col; x.beginPath(); x.roundRect(16, 16, 96, 92, 16); x.fill(); x.fillStyle = INK[i]; x.font = '900 78px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, 64, 66); }) })); tag.position.y = 3.15; tag.renderOrder = 5; G.add(tag);
+      this.scene.add(G); return { G, B, N, tail, legs, tag, mine };
+    }
+    dispose() { if (!this.scene) return; this.scene.traverse(o => { o.geometry?.dispose(); const m = o.material; if (m && m !== this.mat) { m.map?.dispose(); m.dispose(); } }); this.scene = null; }
+
+    dist(i, t = this.t) { return K.pos(this.race, this.res, i, t); }
+    place(dt) {
+      const n = K.N, x = this.x = this.h.map((_, i) => this.dist(i)), lead = Math.max(...x), rem = this.race.dist - lead; this.lead = lead;
+      const ord = x.map((_, i) => i).sort((a, b) => x[b] - x[a]); this.rank = ord;
+      // 横位置: 内に寄りつつ、重なる馬は外へ。直線では広がる
+      const spread = K.ss(420, 200, rem), pack = K.ss(10, 160, lead);
+      ord.forEach((i, r) => {
+        let want = lerp(2 + i * 1.75, 1.5, pack); if (spread) want = lerp(want, 2 + ((i * 5 + 3) % 8) * 1.45, spread);
+        for (const j of ord) { if (j === i) break; if (Math.abs(x[j] - x[i]) < 3 && Math.abs(this.lat[j] - want) < 1.25) want = this.lat[j] + 1.3; }
+        want = Math.min(want, W - 2); const d = want - this.lat[i], sp = 1.5 * dt; this.lat[i] += Math.max(-sp, Math.min(sp, d));
+      });
+      for (let i = 0; i < n; i++) {
+        const h = this.h[i], a = this.at(this.start + x[i], this.lat[i]), run = Math.min(1, x[i] / 14); h.G.position.set(a.x, 0, a.z); h.G.rotation.y = Math.atan2(-a.hz, a.hx);
+        const ph = (x[i] / 7.6 + i * .37) * Math.PI * 2, stop = this.t > this.res.T[i] ? Math.max(.35, 1 - (this.t - this.res.T[i]) / 9) : 1, A = run * stop;
+        h.B.position.y = A * (.07 * Math.sin(ph + 1.2)); h.B.rotation.z = A * .055 * Math.sin(ph + .3); h.N.rotation.z = A * (-.1 + .12 * Math.sin(ph + 2.4)); h.tail.rotation.z = -A * (.55 + .12 * Math.sin(ph)); 
+        for (const l of h.legs) { const q = ph - l.ph * Math.PI * 2, s = Math.sin(q), c = Math.cos(q); l.a.rotation.z = A * ((l.hind ? .12 : .08) + .82 * s); l.b.rotation.z = -A * (l.hind ? .95 : 1.35) * Math.max(0, c) - A * .12; }
+      }
+    }
+    camera(dt) {
+      const x = this.x, rem = this.race.dist - this.lead, c = this.cam, asp = c.aspect, wide = asp < 1 ? 1 : .8;
+      const top = this.rank.slice(0, 5), gap = x[this.rank[0]] - x[this.rank[4]];
+      let mid = top.reduce((a, i) => a + x[i], 0) / 5, lat = top.reduce((a, i) => a + this.lat[i], 0) / 5, ty = 1.3;
+      const P = { tv: [-1.45, .2, 24, 1], pack: [-.72, .1, 10.5, .5], top: [-Math.PI, .92, 34, 1] }[this.preset];
+      let [yaw, pit, dist, gp] = P; dist = (dist + gap * gp * .7) * wide;
+      if (this.focus >= 0) { mid = x[this.focus]; lat = this.lat[this.focus]; dist = this.preset === 'top' ? 24 : this.preset === 'tv' ? 13 : 8; dist *= wide; }
+      // 中心の移動は滑らかに。ただし追従中の馬は必ず画面中央
+      const f = Math.min(1, dt * 5); if (this.cx == null || dt >= 1) { this.cx = mid; this.cl = lat; this.cd = dist; } if (this.focus >= 0) { this.off = lerp(this.off || 0, 0, f); } else this.off = 0;
+      this.cx = this.focus >= 0 ? lerp(this.cx, mid, Math.min(1, dt * 14)) : lerp(this.cx, mid, Math.min(1, dt * 8)); if (this.focus >= 0 && Math.abs(this.cx - mid) < 1.2) this.cx = mid; this.cl = lerp(this.cl, lat, f); this.cd = lerp(this.cd, dist, f);
+      const a = this.at(this.start + this.cx, this.cl), head = Math.atan2(-a.hz, a.hx) , y = head + (yaw + this.dy) * this.v.dir, p = Math.max(.03, Math.min(1.45, pit + this.dp)), d = this.cd * this.zoom;
+      const tgt = V(a.x, ty, a.z), pos = V(a.x + Math.cos(y) * Math.cos(p) * d, ty + Math.sin(p) * d, a.z - Math.sin(y) * Math.cos(p) * d);
+      // スタンドに潜り込まないよう持ち上げる
+      const sz = this.v.R + W + 11; if (pos.z > sz && Math.abs(pos.x) < this.v.L * .5) pos.y = Math.max(pos.y, (pos.z - sz) * 1.0 + 4);
+      let hf = 44, look = tgt;
+      const b = this.demo ? 0 : K.ss(140, 95, rem); this.slow = b >= 1;
+      if (b > 0) { // ゴール線の真横に置いた固定カメラ。向かってくる馬群を見て、最後は真横で止まる
+        const gp = this.at(this.fin, W - 1.5), gl = this.at(this.fin, 4.5), back = Math.max(0, rem) * K.ss(2, 14, rem), k = K.ss(0, 60, back);
+        const gpos = V(gp.x, 2.7, gp.z), gt = V(gl.x - back * a.hx * 1, lerp(2.5, 1.6, k), lerp(gl.z, gl.z - 1.5, k));
+        pos.lerp(gpos, b); look = tgt.clone().lerp(gt, b); hf = lerp(44, lerp(asp < 1 ? 50 : 62, 22, k), b);
+      }
+      c.position.copy(pos); c.lookAt(look);
+      const t = Math.tan(hf * Math.PI / 360); c.fov = Math.min(80, 2 * Math.atan(asp < 1.25 ? t / asp : t / 1.25 * .95) * 180 / Math.PI); c.updateProjectionMatrix();
+    }
+    rate() { // 再生速度。ゴール前は通常の約0.16倍まで落とす
+      if (this.demo) return 1.1;
+      const rem = this.race.dist - this.lead, third = this.res.T[this.res.order[2] - 1], lo = .16;
+      if (this.t > third + .06) return this.k * lerp(lo, .55, K.ss(0, .5, this.t - third - .06));
+      return this.k * lerp(1, lo, K.ss(75, 12, rem));
+    }
+    step(dt) {
+      this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
+      if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < 90; }
+      const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo; h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });
+      const o = this.res.order; while (this.crossed.length < 8 && this.t >= this.res.T[o[this.crossed.length] - 1]) this.crossed.push(o[this.crossed.length]);
+    }
+    play(onFrame) { this.onFrame = onFrame; this.on = true; this.last = 0; cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop); }
+    stop() { this.on = false; cancelAnimationFrame(this.raf); }
+    loop(now) {
+      if (!this.on) return; const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : .016; this.last = now;
+      this.step(dt); this.r.render(this.scene, this.cam); this.raf = requestAnimationFrame(this.loop); this.onFrame?.(dt);
+    }
+    bindTouch() {
+      const e = this.el, pt = new Map(); let sx, sy, moved, gap; e.style.touchAction = 'none';
+      e.addEventListener('pointerdown', v => { e.setPointerCapture?.(v.pointerId); pt.set(v.pointerId, [v.clientX, v.clientY]); if (pt.size === 1) { sx = v.clientX; sy = v.clientY; moved = false; } else { moved = true; gap = 0; } });
+      e.addEventListener('pointermove', v => {
+        const p = pt.get(v.pointerId); if (!p) return; const dx = v.clientX - p[0], dy = v.clientY - p[1]; pt.set(v.pointerId, [v.clientX, v.clientY]);
+        if (pt.size === 1) { if (Math.hypot(v.clientX - sx, v.clientY - sy) > 8) moved = true; if (moved && !this.slow) { this.dy -= dx * .008 * (this.v?.dir || 1) * (this.v?.dir || 1); this.dp += dy * .006; this.dp = Math.max(-1, Math.min(1.4, this.dp)); } }
+        else { const [a, b] = [...pt.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap && !this.slow) this.setZoom(this.zoom * gap / g); gap = g; }
+      });
+      const up = v => { if (!pt.delete(v.pointerId)) return; if (!moved && v.type === 'pointerup' && pt.size === 0) this.tap(v.clientX, v.clientY); };
+      e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up);
+      e.addEventListener('wheel', v => { v.preventDefault(); if (!this.slow) this.setZoom(this.zoom * (1 + v.deltaY * .001)); }, { passive: false });
+    }
+    setZoom(z) { this.zoom = Math.max(.45, Math.min(2.6, z)); }
+    screen(i) { const r = this.el.getBoundingClientRect(), p = this.h[i].G.position.clone().setY(1.5).project(this.cam); return p.z > 1 ? null : [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }
+    tap(x, y) {
+      if (this.slow || this.demo || !this.h) return; let best = -1, bd = 52;
+      for (let i = 0; i < K.N; i++) { const p = this.screen(i); if (!p) continue; const d = Math.hypot(p[0] - x, (p[1] - y) * .8); if (d < bd) { bd = d; best = i; } }
+      if (best >= 0) this.setFocus(best === this.focus ? -1 : best);
+    }
+    setFocus(i) { this.focus = i; this.onFocus?.(i); }
+  }
+  window.Race3D = Race3D; window.WAKU = WAKU; window.WAKU_INK = INK;
+})();
