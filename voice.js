@@ -49,7 +49,7 @@
      pre: 出走前(pre.at は画面が出てからの秒)、fan: ファンファーレの時刻、go: 出走の時刻、run: レース中(at はレースの時計) */
   function script(race, res) {
     const v = race.venue, wet = race.going !== '良', r = K.rng(race.seed * 17 + race.no * 31), n = r.int(1, 2), sky = wet && race.sky === 'day' ? 'rain' : race.sky, say = { day1: '晴れ渡る晴天の中、', day2: '雲ひとつない青空の下、', rain1: '雨上がりの空の下、', rain2: '水を含んだ馬場に、緊張が走ります。', dusk1: '夕焼けに染まる空の下、', dusk2: '沈みゆく夕日を背に、', night1: 'まばゆい照明に照らされて、', night2: '夜空にきらめく照明の中、' };
-    const open = { text: `${say[sky + n]}${v.name}競馬場、第${race.no}レース。${race.surface}、${race.dist}メートル`, parts: [sky + n, 'v' + K.VENUES.indexOf(v), 'R' + race.no, (race.surface === '芝' ? 'T' : 'D') + race.dist], at: .5 }, g = r.int(1, 2), gate = { text: g === 1 ? '各馬、ゲートに収まりました' : '最後の一頭が、ゲートに入りました', parts: ['gate' + g] };
+    const open = { text: `${say[sky + n]}${v.name}競馬場、第${race.no}レース。${race.surface}、${race.dist}メートル`, parts: [sky + n, 'v' + K.VENUES.indexOf(v), 'R' + race.no, (race.surface === '芝' ? 'T' : 'D') + race.dist], at: .5 }, g = r.int(1, 2), gate = { text: g === 1 ? '各馬、ゲートに収まりました' : '最後の一頭が、ゲートに入りました', parts: ['gate' + g], now: true };
     const fan = open.at + span(race, open) + .35; gate.at = fan + 3.3; const go = gate.at + span(race, gate) + .35;
     const c = new Caster(race), run = [], k = K.playK(race, res), dt = 1 / 20; let t = 0, real = 0, until = 0, end = 0;
     while (real < 300) {
@@ -60,7 +60,7 @@
     return { pre: [open, gate], fan, go, run };
   }
   /* 読み上げが間違えやすい言葉は、声に渡すときだけかなに直す(テロップは漢字のまま)。長い言葉を先に書く */
-  const YOMI = [['最後方', 'さいこうほう'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう']];
+  const YOMI = [['最後方', 'さいこうほう'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう'], ['各馬', 'かくば'], ['一頭', 'いっとう'], ['晴天の中', '晴天のなか'], ['照明の中', '照明のなか'], ['空の下', '空のもと'], ['潮見', 'しおみ'], ['高嶺', 'たかね'], ['白樺', 'しらかば'], ['桜坂', 'さくらざか'], ['芝', 'しば']];
   const yomi = t => YOMI.reduce((a, [k, y]) => a.split(k).join(y), t.replace(/(\d+)R/, '第$1レース'));
   if (typeof module !== 'undefined') { module.exports = { script, span, yomi }; return; }
 
@@ -85,18 +85,19 @@
   const KEY = 'keiba-voice', sy = root.speechSynthesis, U = root.SpeechSynthesisUtterance; let on = true, voice = null, until = 0, talk = 0, cur = null, timer = 0;
   try { on = localStorage.getItem(KEY) !== '0'; } catch (e) { }
   /* 声の選び方: 'm' ゲーム内蔵の男性、'f' 端末の女性の声、'low' それを低く加工、それ以外は声の名前そのもの */
-  const WHO = 'keiba-voice-who', MALE = /Otoya|Hattori|Keita|Ichiro|Daichi|Naoki|Takumi|(^|[^a-z])male/i, ROBO = /Eddy|Reed|Rocko|Grandpa/i, ROBOF = /Flo|Grandma|Sandy|Shelley/i; let who = 'm', low = false;
-  try { who = localStorage.getItem(WHO) || 'm'; } catch (e) { }
+  const WHO = 'keiba-voice-who2', MALE = /Otoya|Hattori|Keita|Ichiro|Daichi|Naoki|Takumi|(^|[^a-z])male/i, ROBO = /Eddy|Reed|Rocko|Grandpa/i, ROBOF = /Flo|Grandma|Sandy|Shelley/i; let who = 'f', low = false;
+  try { who = localStorage.getItem(WHO) || 'f'; } catch (e) { }
+  const own = () => who === 'm' || !(sy && U) || (sy.getVoices().length > 0 && !list().length); // 日本語の声がない端末では、内蔵の声で代わりに話す
   const list = () => { const n = new Set(); return sy ? sy.getVoices().filter(v => /^ja/i.test(v.lang) && !n.has(v.name) && n.add(v.name)) : []; };
   function find() {
     const l = list(), hq = v => /enhanced|premium|natural|拡張|プレミアム/i.test(v.name + v.voiceURI) ? 1 : 0, best = f => l.filter(f).sort((a, b) => hq(b) - hq(a))[0], fem = v => !MALE.test(v.name) && !ROBO.test(v.name); low = false;
-    const own = l.find(v => v.name === who); if (own) { voice = own; return; }
+    const same = l.find(v => v.name === who); if (same) { voice = same; return; }
     if (who === 'f') { voice = best(v => fem(v) && !ROBOF.test(v.name)) || best(fem) || l[0] || null; return; }
     voice = best(v => fem(v) && !ROBOF.test(v.name)) || l[0] || null; low = true;
   }
   if (sy) { find(); if (sy.addEventListener) sy.addEventListener('voiceschanged', find); else sy.onvoiceschanged = find; }
   // 声の一覧は遅れて届くことがあり、届いた合図が来ない端末もある。見つかるまで毎回探す。見つからなくても、言語の指定だけで話させてみる
-  const can = () => !!(sy && U), use = () => on && can() && who !== 'm' && root.KeibaSound.on && document.visibilityState === 'visible';
+  const can = () => !!(sy && U), use = () => on && can() && !own() && root.KeibaSound.on && document.visibilityState === 'visible';
   let started = false, plain = false; const info = { err: '' };
   function make(text, hot = 0) {
     if (!voice) find(); const u = new U(text); u.lang = 'ja-JP'; if (voice && !plain) u.voice = voice; u.rate = [1.2, 1.32, 1.42][hot]; u.pitch = [1, 1.12, 1.25][hot] * (low || (plain && who === 'low') ? .55 : 1); u.volume = 1; return u;
@@ -115,15 +116,15 @@
       if (cur !== u || begun || sy.speaking && !again) return; if (again) { plain = true; sy.cancel(); return fire(text, hot, false, done); } info.err = 'no-start'; cur = null; done?.(false); }, 1300); };
     if (was) timer = setTimeout(go, 130); else go(); // 取り消した直後だと話し始めない端末がある
   }
-  let watch = 0; const live = () => on && root.KeibaSound.on && document.visibilityState === 'visible'; addEventListener('click', () => { if (who === 'm') setTimeout(() => Pack.arm().catch(e => { Pack.err = e.message || 'decode'; }), 60); }, { capture: true });
+  let watch = 0; const live = () => on && root.KeibaSound.on && document.visibilityState === 'visible'; addEventListener('click', () => { if (own()) setTimeout(() => Pack.arm().catch(e => { Pack.err = e.message || 'decode'; }), 60); }, { capture: true });
   const Voice = {
     can, get on() { return on; }, toggle() { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { } if (!on) Voice.stop(); return on; },
     get who() { return who; }, list: () => list().map(v => v.name), set(w) { who = w; try { localStorage.setItem(WHO, w); } catch (e) { } find(); },
-    get busy() { return performance.now() < until; }, get talking() { return (!!cur || performance.now() < talk) && Voice.busy; }, prep(race) { if (who === 'm') Pack.prep(race.horses.map(h => h.name)); this.names = race.horses.map(h => h.name); },
-    say(text, o = {}) { const hot = o.hot || 0; until = performance.now() + 450 + text.length * 135 / [1.2, 1.32, 1.42][hot]; if (o.mute || !live()) return; if (who === 'm') { const d = o.parts ? Pack.play(o.parts, hot) : 0; if (d) { until = performance.now() + d * 1000 + 160; talk = until; } return; } if (use() && (o.now || !cur || !sy.speaking)) fire(yomi(text), hot, true); },
+    get busy() { return performance.now() < until; }, get talking() { return (!!cur || performance.now() < talk) && Voice.busy; }, prep(race) { if (own()) Pack.prep(race.horses.map(h => h.name)); this.names = race.horses.map(h => h.name); },
+    say(text, o = {}) { const hot = o.hot || 0; until = performance.now() + 450 + text.length * 135 / [1.2, 1.32, 1.42][hot]; if (o.mute || !live()) return; if (own()) { const d = o.parts ? Pack.play(o.parts, hot) : 0; if (d) { until = performance.now() + d * 1000 + 160; talk = until; } return; } if (use() && (o.now || !cur || !sy.speaking)) fire(yomi(text), hot, true); },
     /* 「声を試す」: 押した瞬間に話し、結果を done(話せたか, 声の名前, 理由) で返す */
     async test(done) {
-      Voice.stop(); plain = false; if (who === 'm') { await Pack.prep(this.names || ['ニドネキング']); try { await Pack.arm(); } catch (e) { Pack.err = e.message || 'decode'; } const ok = Pack.play(['str', [0, 'e']], 1); if (ok) { until = talk = performance.now() + ok * 1000; Pack.err = ''; } return done(!!ok, 'ゲーム内蔵の男性', Pack.err || root.KeibaSound.ctx?.state); } fire('さあ直線！先頭はニドネキング！', 1, true, okd => done(okd, voice && !plain ? voice.name + (low ? '・低く加工' : '') : '', info.err)); },
+      Voice.stop(); plain = false; if (own()) { await Pack.prep(this.names || ['ニドネキング']); try { await Pack.arm(); } catch (e) { Pack.err = e.message || 'decode'; } const ok = Pack.play(['str', [0, 'e']], 1); if (ok) { until = talk = performance.now() + ok * 1000; Pack.err = ''; } return done(!!ok, 'ゲーム内蔵の男性', Pack.err || root.KeibaSound.ctx?.state); } fire('さあ直線！先頭はニドネキング！', 1, true, okd => done(okd, voice && !plain ? voice.name + (low ? '・低く加工' : '') : '', info.err)); },
     stop() { Pack.stop(); talk = 0; clearTimeout(timer); clearTimeout(watch); cur = null; until = 0; if (can() && (sy.speaking || sy.pending)) sy.cancel(); }
   };
   root.KeibaVoice = Voice; root.KeibaScript = script;
