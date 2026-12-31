@@ -6,6 +6,10 @@ const assert = require('assert'), path = require('path'), { chromium } = require
   await p.route(/jsdelivr.*three/, r => r.fulfill({ path: path.join(path.dirname(require.resolve('three')), 'three.min.js'), contentType: 'text/javascript' })); await p.route(/fonts\.g/, r => r.abort());
   const g = x => p.click(`[data-g="${x}"]`), c = s => p.click(s), S = () => p.evaluate(() => JSON.parse(localStorage['keiba-game-v1']));
   await p.goto('http://localhost:8123/'); await c('#solo'); await c('[data-n="3"]'); await c('#start');
+  { // パドックの小窓: 動かす、別の画面へ移っても残る、選んだ馬が映る、消す、戻す
+    await p.waitForSelector('#pip canvas'); const b0 = await p.locator('#pip').boundingBox(); await p.mouse.move(b0.x + 90, b0.y + 70); await p.mouse.down(); await p.mouse.move(b0.x + 20, b0.y - 130, { steps: 5 }); await p.mouse.up(); const b1 = await p.locator('#pip').boundingBox(); assert(Math.abs(b1.x - b0.x + 70) < 3 && Math.abs(b1.y - b0.y + 200) < 3, '動かせる');
+    await c('#pip [data-a="x"]'); assert.strictEqual(await p.locator('#pip').count(), 0); await c('[data-p="info"]'); await c('#back'); assert.strictEqual(await p.locator('#pip').count(), 0, '消したまま'); await c('.padbtn'); await p.waitForSelector('#pip canvas'); await c('#pip [data-a="x"]');
+  }
   for (let i = 0; i < 3; i++) {
     // 通常投票: 馬連ながし 1−2,3 を300円ずつ
     await c('[data-p="place:n"]'); await g('race:n'); await g('type'); await g('uren'); await g('a'); await c('[data-h="1"]'); assert(await p.isDisabled('[data-h="1"]'), '軸は相手に選べない');

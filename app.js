@@ -49,9 +49,9 @@
     const sw = (id, t, on) => `<button class="sw" id="${id}" role="switch" aria-checked="${on}"><span>${t}</span><i></i></button>`;
     const paint = msg => {
       d.innerHTML = `<div class="sb" role="dialog" aria-modal="true" aria-label="メニュー"><header><b>メニュー</b><button id="mx" aria-label="閉じる">✕</button></header>${sw('msn', '音', snd.on)}${sw('mvo', '音声の実況', vo.on)}
-        ${vo.on && snd.on ? `<p>実況の声（押すと試し聞きできます）</p><div class="vs">${opts().map(([k, t]) => `<button data-w="${esc2(k)}" aria-pressed="${vo.who === k}">${esc2(t)}</button>`).join('')}</div><p class="vm" role="status">${esc2(msg || '')}</p>` : ''}
+        ${S.phase === 'bet' ? sw('mpd', 'パドックの小窓', pip.on) : ''}${vo.on && snd.on ? `<p>実況の声（押すと試し聞きできます）</p><div class="vs">${opts().map(([k, t]) => `<button data-w="${esc2(k)}" aria-pressed="${vo.who === k}">${esc2(t)}</button>`).join('')}</div><p class="vm" role="status">${esc2(msg || '')}</p>` : ''}
         ${inGame ? `<button class="bt g2" id="mhome">ホームに戻る</button><p>${S.online ? 'みんなとの対戦から抜けます。' : S.phase === 'final' ? '' : 'この対戦は保存され、「続きから」で再開できます。'}</p>` : ''}</div>`;
-      $('#mx', d).onclick = close; $('#msn', d).onclick = () => { snd.toggle(); if (!snd.on) vo.stop(); paint(); }; if ($('#mvo', d)) $('#mvo', d).onclick = () => { vo.toggle(); paint(); };
+      $('#mx', d).onclick = close; $('#msn', d).onclick = () => { snd.toggle(); if (!snd.on) vo.stop(); paint(); }; if ($('#mpd', d)) $('#mpd', d).onclick = () => { pip.set(!pip.on); paint(); }; if ($('#mvo', d)) $('#mvo', d).onclick = () => { vo.toggle(); paint(); };
       $$('[data-w]', d).forEach(b => b.onclick = () => { vo.set(b.dataset.w); const top = $('.vs', d).scrollTop; paint('話しています…'); $('.vs', d).scrollTop = top; vo.test((ok, name, why) => { const m = $('.vm', d); if (m) m.textContent = ok ? `いまの声：${name || '端末の標準'}` : `声を出せませんでした（理由：${why || '不明'}）`; }); });
       const h = $('#mhome', d); if (h) h.onclick = () => { if (S.online) { if (!h.dataset.y) { h.dataset.y = 1; h.className = 'bt g4'; h.textContent = S.online.host ? '本当に戻る（全員の対戦が終わります）' : '本当に戻る（この対戦には戻れません）'; return; } close(); return leave(); } close(); goHome(); };
     };
@@ -66,6 +66,27 @@
     $('#home').onclick = HOME; $('#start').onclick = () => { S.held = null; S.online = null; S.key = ''; S.seed = Math.floor(Math.random() * 1e9); S.idx = 0; S.rc = 0; S.kn = 0; const m = S.n * 10000; S.players = [{ name: 'あなた', ch: S.ch || 0 }, ...K.CPUS.map(c => ({ name: c.name, kind: c.kind, ch: 5 }))].map(p => ({ ...p, bal: m, start: m })); begin(); };
   }
   function begin() { S.phase = 'bet'; S.cart = []; S.draft = []; S.placed = []; S.rec = null; S.players.forEach(p => p.start = p.bal); S.ev = K.VER; setup(); nav = ['menu']; cur = {}; save(); draw(); }
+
+  /* ---------- パドックの小窓 ---------- */
+  const pip = (() => {
+    const PK = 'keiba-paddock', LOOK = ['元気がない様子', '少し気配が薄い', '落ち着いて歩いている', '足取りが軽い', '気合十分、首を上げている']; let c = { on: true, big: false, x: null, y: null }, el = null, timer = 0, of = null; try { c = { ...c, ...JSON.parse(localStorage.getItem(PK)) }; } catch (e) { }
+    const keep = () => { try { localStorage.setItem(PK, JSON.stringify(c)); } catch (e) { } }, W = () => Math.min(c.big ? 320 : 172, innerWidth - 12);
+    const place = () => { if (!el) return; el.style.width = W() + 'px'; const w = el.offsetWidth, h = el.offsetHeight, x = c.x ?? innerWidth - w - 8, y = c.y ?? innerHeight - h - 62; el.style.left = Math.max(4, Math.min(innerWidth - w - 4, x)) + 'px'; el.style.top = Math.max(4, Math.min(innerHeight - h - 4, y)) + 'px'; document.body.style.setProperty('--pip', Math.max(0, Math.min(innerHeight * .6, innerHeight - el.offsetTop - 40)) + 'px'); }; // 小窓に隠れた所まで、下の内容をスクロールできるように余白を足す
+    const cap = () => { const h = race.horses[gl.pad.i]; $('.pc', el).innerHTML = `${w8(h.no, 's')}<span><b>${h.name}</b>${LOOK[h.cond]}</span>`; }, go3 = (i, hold) => { gl.show((i + 8) % 8); cap(); clearInterval(timer); timer = setInterval(() => go3(gl.pad.i + 1), hold ? 14000 : 6500); };
+    const hide = () => { if (!el) return; clearInterval(timer); el.remove(); el = null; document.body.style.setProperty('--pip', '0px'); of = null; if (gl && gl.pad) { gl.stop(); gl.pad = null; } };
+    function open() {
+      el = document.createElement('section'); el.id = 'pip'; el.setAttribute('aria-label', 'パドックの小窓'); el.innerHTML = '<div class="ps"><div class="pg"></div><b class="pt">パドック</b><button class="pb1" data-a="size" aria-label="大きさを変える"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><button class="pb1" data-a="x" aria-label="パドックを閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="pn" data-a="-1" aria-label="前の馬">‹</button><button class="pn r" data-a="1" aria-label="次の馬">›</button></div><div class="pc"></div>';
+      document.body.append(el); const d = $('.pg', el), pc = $('.pc', el); let s = null;
+      for (const t of [d, pc]) { t.onpointerdown = e => { const b = el.getBoundingClientRect(); s = [e.clientX - b.left, e.clientY - b.top]; t.setPointerCapture(e.pointerId); el.classList.add('mv'); }; t.onpointermove = e => { if (!s) return; c.x = e.clientX - s[0]; c.y = e.clientY - s[1]; place(); }; t.onpointerup = t.onpointercancel = () => { if (!s) return; s = null; el.classList.remove('mv'); c.x = el.offsetLeft; c.y = el.offsetTop; keep(); }; }
+      el.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; if (a === 'x') api.set(false); else if (a === 'size') { const o = el.offsetWidth, r = el.offsetLeft + o / 2 > innerWidth / 2; c.big = !c.big; if (c.x !== null && r) c.x += o - W(); place(); keep(); } else go3(gl.pad.i + +a, true); };
+    }
+    const api = {
+      get on() { return c.on; },
+      sync() { if (!gl || S.phase !== 'bet' || !c.on || !race) return hide(); if (el && of === race) return; if (!el) open(); of = race; gl.paddock(race); gl.mount($('.ps', el)); place(); go3(0); gl.play(); },
+      set(v) { c.on = v; keep(); if (!v) hide(); else { c.x = c.y = null; api.sync(); } $$('.padbtn').forEach(b => b.setAttribute('aria-pressed', v)); }, show(n) { if (el) go3(n - 1, true); }
+    };
+    addEventListener('resize', place); addEventListener('click', e => { const h = e.target.closest('[data-h]'), b = e.target.closest('.padbtn'); if (h) api.show(+h.dataset.h); if (b) api.set(!c.on); }); return api;
+  })();
 
   /* ---------- 投票（通常投票・オッズ投票・照会・情報・入出金） ---------- */
   const go = p => { nav.push(p); draw(); }, goto = (...a) => { nav = a; draw(); };
@@ -138,7 +159,7 @@
   const P = {
     menu() {
       const broke = me().bal < 100 && !S.placed.length, done = S.placed.length > 0, wait = S.cart.length || S.draft.length;
-      scr('ゲーム内投票', '', `<div class="ic">${icon('money', 'yen', '入出金メニュー', 'c1')}<span></span><span></span><span></span>${broke ? '' : icon('place:n', 'card', '通常投票', 'c2') + icon('place:o', 'odds', 'オッズ投票', 'c2')}${icon('refer', 'doc', '照会メニュー', 'c3')}${icon('info', 'horse', '情報メニュー', 'c3')}</div>
+      scr('ゲーム内投票', '', `<div class="ic">${icon('money', 'yen', '入出金メニュー', 'c1')}<button class="padbtn c4" aria-pressed="${pip.on}"><i><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 11h34v26H7zM25 24h12v9H25z"/></svg></i>パドック</button><span></span><span></span>${broke ? '' : icon('place:n', 'card', '通常投票', 'c2') + icon('place:o', 'odds', 'オッズ投票', 'c2')}${icon('refer', 'doc', '照会メニュー', 'c3')}${icon('info', 'horse', '情報メニュー', 'c3')}</div>
         <div class="cr"><span>次のレース</span><span>第${S.idx + 1}戦／全${S.n}戦</span></div><div class="nx"><p><b>${race.venue.name} ${S.idx + 1}R</b><br>${cond()}</p><p class="num">締切 ${post(S.idx)}<br>いま${ranked().find(p => p.i === 0).r}位</p></div>
         ${broke ? '<p class="tip">所持金が尽きたので、このレースは観戦です。</p>' : ''}
         ${wait ? `<div class="pb">${S.cart.length ? G(`投票一覧（${S.cart.length}件・未投票）`, 'c', 'g2') : ''}${S.draft.length ? G(`オッズ投票の金額入力（${S.draft.length}件）`, 'd', 'g2') : ''}</div>` : ''}
@@ -405,7 +426,7 @@
   }
   function draw() {
     if (S.phase !== 'lobby' && $('#sheet') && !gl.pause) { const h = S.phase; if (h !== draw.p) $('#sheet').remove(); } draw.p = S.phase; // 対戦が先へ進んだら、開いたままのメニューは閉じる
-    if (S.phase !== 'race' && gl) { gl.stop(); snd.endRace(); } if (S.phase !== 'race' && S.phase !== 'result') vo.stop();
+    pip.sync(); if (S.phase !== 'race' && gl) { if (!gl.pad) gl.stop(); snd.endRace(); } if (S.phase !== 'race' && S.phase !== 'result') vo.stop();
     if (S.phase === 'room') return room();
     if (S.phase === 'lobby') return nav[0] === 'career' ? P.career() : lobby();
     if (S.phase === 'bet') { const [p, arg] = nav[nav.length - 1].split(':'); return P[p](arg); } if (S.phase === 'race') return raceView(); if (S.phase === 'result') return result(); final();

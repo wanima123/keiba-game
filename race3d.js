@@ -71,6 +71,34 @@
       m.frustumCulled = false; this.scene.add(m); return m;
     }
 
+    /* ---- パドック: 係の人に引かれて8頭が周回する。調子が、歩き方と首の高さに出る ---- */
+    paddock(race) {
+      this.stop(); this.dispose(); this.demo = false; this.pause = false; this.onFocus = null; this.focus = -1; const sc = this.scene = new T3.Scene(), sk = SKY[race.sky], rnd = K.rng(race.seed + race.no * 7), P = this.pad = { race, u: 0, t: 0, i: 0, A: 10, B: 7 };
+      sc.background = new T3.Color(sk.low); sc.fog = new T3.Fog(sk.low, 40, 120); sc.add(new T3.HemisphereLight('#eef6ff', '#6d7f58', sk.amb + .25)); const sun = new T3.DirectionalLight(sk.sunc, sk.sun); sun.position.set(-8, 16, 12); sc.add(sun);
+      const flat = (g, c, y) => { const m = new T3.Mesh(g, new T3.MeshLambertMaterial({ color: c })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); return m; }, oval = (r, c, y) => flat(new T3.CircleGeometry(1, 56), c, y).scale.set(P.A + r, P.B + r, 1);
+      flat(new T3.PlaneGeometry(260, 260), '#a9b0a4', -.06); oval(3.2, '#5fae49', -.04); oval(1.5, '#b9725a', -.02); oval(-1.5, '#62b248', 0);
+      const at = (a, r) => [Math.cos(a) * (P.A + r), Math.sin(a) * (P.B + r)], pts = []; for (let k = 0; k <= 60; k++) { const [x, z] = at(k / 60 * Math.PI * 2, 2.3); pts.push(V(x, 1.05, z)); }
+      sc.add(new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts, true), 120, .05, 5, true), new T3.MeshLambertMaterial({ color: '#fff' }))); this.inst(new T3.BoxGeometry(1, 1, 1), pts.map(p => [p.x, .5, p.z, .07, 1.05, .07]));
+      const pal = ['#e85d5d', '#f4f1e6', '#3d6fb8', '#f2c230', '#363b45', '#8bc1d9', '#ef8f4e', '#7a5a9a'], cr = [], hd = []; for (let k = 0; k < 230; k++) { const row = k % 3, [x, z] = at(rnd() * Math.PI * 2, 4 + row * 1.1 + rnd() * .4), y = .72 + row * .34 + rnd() * .1; cr.push([x, y, z, .56, .86, .46, 0, rnd.pick(pal)]); hd.push([x, y + .76, z, .15, .17, .15, 0, rnd.pick(['#e9b78e', '#d9a176', '#3a2a20'])]); }
+      this.inst(new T3.CapsuleGeometry(.45, .7, 3, 8), cr); this.inst(new T3.SphereGeometry(1, 9, 7), hd);
+      const tr = [], tk = []; for (let k = 0; k < 26; k++) { const [x, z] = at(k / 26 * Math.PI * 2, 13 + rnd() * 7), s = 1 + rnd() * .7; tk.push([x, 1.6 * s, z, .3, 3.2 * s, .3]); tr.push([x, 4.4 * s, z, 2.4 * s, 2.7 * s, 2.4 * s, 0, rnd.pick(['#2f6f35', '#3c8240', '#4c8d3c'])]); } this.inst(new T3.IcosahedronGeometry(1, 2), tr); this.inst(new T3.CylinderGeometry(.6, 1, 1, 6), tk, '#6b4a30');
+      const bs = []; for (let k = 0; k < 40; k++) { const [x, z] = [(rnd() - .5) * 7, (rnd() - .5) * 3]; bs.push([x, .16, z, .3, .24, .3, 0, rnd.pick(['#e85d7a', '#f6d21c', '#ffffff', '#3f8f3b', '#3f8f3b'])]); } this.inst(new T3.IcosahedronGeometry(1, 1), bs);
+      this.h = race.horses.map((h, i) => { const m = this.horse(h, i, false, true); m.tag.visible = false; const g = new T3.Group(), S = r => new T3.SphereGeometry(r, 10, 8);
+        g.add(new T3.Mesh(merge([[new T3.CapsuleGeometry(.17, .42, 3, 9), '#2f5fa8', [0, 1.14, 0]], [S(.125), '#e9b78e', [0, 1.62, 0]], [S(.135), '#f4f4f4', [0, 1.67, 0], [0, 0, 0], [1, .7, 1]], [new T3.BoxGeometry(.13, .02, .18), '#f4f4f4', [.13, 1.65, 0]], [new T3.CapsuleGeometry(.05, .42, 3, 6), '#2f5fa8', [.06, 1.2, .2], [.9, 0, .4]], [new T3.CapsuleGeometry(.05, .36, 3, 6), '#2f5fa8', [0, 1.1, -.22], [-.15, 0, 0]]]), this.mat));
+        const lg = [.09, -.09].map(z => { const q = new T3.Group(); q.position.set(0, .82, z); q.add(new T3.Mesh(merge([[new T3.CylinderGeometry(.085, .06, .76, 7), '#39424c', [0, -.38, 0]], [new T3.BoxGeometry(.24, .08, .1), '#1b1b1b', [.05, -.78, 0]]]), this.mat)); g.add(q); return q; }); g.position.set(1.15, 0, .82); m.G.add(g); m.man = lg; return m; });
+      this.padStep(0, true);
+    }
+    padStep(dt, cut) {
+      const P = this.pad; P.t += dt; P.u += dt * 1.25; const at = s => { const a = -s / 8.6; return [Math.cos(a) * P.A, Math.sin(a) * P.B, a]; };
+      this.h.forEach((m, i) => {
+        const s = P.u + (7 - i) * 8.6 * Math.PI / 4, [x, z, a] = at(s), c = P.race.horses[i].cond, e = [.55, .75, 1, 1.18, 1.38][c], hx = Math.sin(a) * P.A, hz = -Math.cos(a) * P.B, ph = s / 1.75 * Math.PI * 2; m.G.position.set(x, 0, z); m.G.rotation.y = Math.atan2(-hz, hx); m.at = [x, z, a];
+        m.B.position.y = .016 * e * Math.sin(ph * 2); m.B.rotation.z = .012 * Math.sin(ph * 2 + 1); m.N.rotation.z = [-.52, -.34, -.18, -.05, .06][c] + .05 * e * Math.sin(ph * 2 + .8) + (c === 4 ? .1 * Math.max(0, Math.sin(P.t * 1.7 + i)) ** 4 : 0); m.tail.rotation.z = .05; m.tail.rotation.x = .28 * e * Math.sin(P.t * 2.1 + i * 1.7);
+        [0, .5, .25, .75].forEach((o, k) => { const l = m.legs[k], q = ph - o * Math.PI * 2; l.a.rotation.z = .33 * Math.min(1.15, .55 + e * .45) * Math.sin(q); l.b.rotation.z = -.62 * e * Math.max(0, Math.cos(q)) - .03; }); m.man.forEach((l, k) => { l.rotation.z = .42 * Math.sin(ph * 1.15 + k * Math.PI); });
+      });
+      const [hx0, hz0, a] = this.h[P.i].at, fx = Math.sin(a) * P.A, fz = -Math.cos(a) * P.B, fl = Math.hypot(fx, fz), x = hx0 + fx / fl * .42, z = hz0 + fz / fl * .42, nx = Math.cos(a) * P.B, nz = Math.sin(a) * P.A, n = Math.hypot(nx, nz), want = V(x - nx / n * 5.5, 1.8, z - nz / n * 5.5), look = V(x, 1.22, z), f = cut || P.jump ? 1 : Math.min(1, dt * 3); P.jump = false; // 内側から見る。背景は観客
+      if (!P.cam) { P.cam = want.clone(); P.look = look.clone(); } P.cam.lerp(want, f); P.look.lerp(look, cut ? 1 : Math.min(1, f * 2)); this.cam.position.copy(P.cam); this.cam.lookAt(P.look); this.cam.fov = 37; this.cam.updateProjectionMatrix();
+    }
+    show(i) { if (this.pad && this.pad.i !== i) { this.pad.i = i; this.pad.jump = true; this.pad.cam = null; } }
     /* 出馬表の写真。レースと同じ3Dの馬に騎手を乗せ、横から撮る */
     photos(race) {
       if (this.album?.race === race) return this.album.list; const keep = this.scene, W2 = 380, H2 = 250, sc = this.scene = new T3.Scene(), cam = new T3.PerspectiveCamera(27, W2 / H2, .1, 60); sc.background = new T3.Color('#cfe5ee');
@@ -84,7 +112,7 @@
       for (const l of h.legs) { const q = ph - l.ph * Math.PI * 2, s = Math.sin(q), c = Math.cos(q); l.a.rotation.z = A * ((l.hind ? .12 : .08) + .82 * s); l.b.rotation.z = -A * (l.hind ? .95 : 1.35) * Math.max(0, c) - A * .12; }
     }
     load(race, res, mine = []) {
-      this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
+      this.pad = null; this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
       this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.hold = 0; this.pause = false;
       this.lat = race.horses.map((_, i) => 2 + i * 1.75); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
       this.k = K.playK(race, res);
@@ -156,18 +184,18 @@
       const a = this.at(this.start, 2); G.position.set(a.x - a.hx * .4, 0, a.z - a.hz * .4); G.rotation.y = Math.atan2(-a.hz, a.hx); if (this.v.dir < 0) G.scale.z = -1; this.scene.add(G);
       if (this.v.dir < 0) G.children[0].material = this.flat;
     }
-    horse(h, i, mine) {
+    horse(h, i, mine, bare) { // bare=騎手なし(パドック用)
       const G = new T3.Group(), B = new T3.Group(), [c, dk] = COAT[h.coat], col = WAKU[i], S = (a, b, d) => { const g = new T3.SphereGeometry(1, 14, 10); g.scale(a, b, d); return g; }, sub = i === 1 ? '#f1f1f1' : i === 0 ? '#c9d2d8' : '#ffffff';
       const cap = (r, l) => new T3.CapsuleGeometry(r, l, 3, 8);
       B.add(new T3.Mesh(merge([
         [S(.92, .37, .3), c, [0, 1.3, 0]], [S(.46, .43, .33), c, [-.62, 1.33, 0]], [S(.42, .43, .29), c, [.6, 1.3, 0]],
         [new T3.BoxGeometry(.62, .42, .66), '#ffffff', [-.02, 1.42, 0]], [new T3.BoxGeometry(.3, .1, .4), '#3a2a20', [.08, 1.68, 0]],
         // 騎手
-        [cap(.1, .32), '#ffffff', [.02, 1.8, .24], [0, 0, 1]], [cap(.1, .32), '#ffffff', [.02, 1.8, -.24], [0, 0, 1]],
+        ...(bare ? [] : [[cap(.1, .32), '#ffffff', [.02, 1.8, .24], [0, 0, 1]], [cap(.1, .32), '#ffffff', [.02, 1.8, -.24], [0, 0, 1]],
         [cap(.075, .26), '#1a1a1a', [-.06, 1.55, .33], [0, 0, -.7]], [cap(.075, .26), '#1a1a1a', [-.06, 1.55, -.33], [0, 0, -.7]],
         [cap(.18, .42), col, [.18, 2.08, 0], [0, 0, -1.12]], [new T3.CylinderGeometry(.196, .196, .13, 12), sub, [.18, 2.08, 0], [0, 0, -1.12]],
         [cap(.065, .4), col, [.52, 1.95, .17], [0, 0, 1.05]], [cap(.065, .4), col, [.52, 1.95, -.17], [0, 0, 1.05]],
-        [S(.135, .14, .125), '#e9b78e', [.55, 2.27, 0]], [S(.165, .135, .155), col, [.54, 2.35, 0]], [new T3.BoxGeometry(.17, .03, .2), col, [.7, 2.32, 0]]
+        [S(.135, .14, .125), '#e9b78e', [.55, 2.27, 0]], [S(.165, .135, .155), col, [.54, 2.35, 0]], [new T3.BoxGeometry(.17, .03, .2), col, [.7, 2.32, 0]]])
       ]), this.mat));
       const num = tex(128, 96, (x, w, hh) => { x.fillStyle = col; x.fillRect(0, 0, w, hh); x.fillStyle = INK[i]; x.font = '900 82px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, w / 2, hh / 2 + 6); }), nm = new T3.MeshLambertMaterial({ map: num });
       for (const z of [1, -1]) { const m = new T3.Mesh(new T3.PlaneGeometry(.58, .4), nm); m.position.set(-.02, 1.42, z * .336); if (z < 0) m.rotation.y = Math.PI; B.add(m); }
@@ -234,6 +262,7 @@
       return K.playRate(this.race, this.res, this.k, this.lead, this.t);
     }
     step(dt) {
+      if (this.pad) return this.padStep(dt);
       this.hold = Math.max(0, this.hold - dt);
       this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
       if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < 90; }
@@ -243,7 +272,8 @@
     play(onFrame) { this.onFrame = onFrame; this.on = true; this.last = 0; cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop); }
     stop() { this.on = false; cancelAnimationFrame(this.raf); }
     loop(now) {
-      if (!this.on) return; const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : .016; this.last = now;
+      if (!this.on) return; if (this.pad && this.last && now - this.last < 31) { this.raf = requestAnimationFrame(this.loop); return; } // パドックは毎秒30コマで電池を節約
+      const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : .016; this.last = now;
       if (this.pause) { this.r.render(this.scene, this.cam); this.raf = requestAnimationFrame(this.loop); return; }
       this.step(dt); this.r.render(this.scene, this.cam); this.raf = requestAnimationFrame(this.loop); this.onFrame?.(dt);
     }
