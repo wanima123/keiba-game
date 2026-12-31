@@ -18,4 +18,8 @@ const n = (t, id, sel, m) => K.expand(t, K.methods(t).find(x => x.id === id), se
 assert.strictEqual(n('uren', 'b', [[1, 2, 3, 4]]), 6); assert.strictEqual(n('fuku3', 'b', [[1, 2, 3, 4, 5]]), 10); assert.strictEqual(n('tan3', 'b', [[1, 2, 3, 4]]), 24);
 assert.strictEqual(n('tan3', 'x1', [[1], [2, 3, 4]]), 6); assert.strictEqual(n('tan3', 'x1', [[1], [2, 3, 4]], true), 18); assert.strictEqual(n('utan', 'a2', [[1], [2, 3]], true), 4); assert.strictEqual(n('fuku3', 'a1', [[1], [2, 3, 4]]), 3);
 const u = K.budget([102.7, 33.4, 118.6], 50); assert.strictEqual(u.reduce((a, b) => a + b), 50); assert.strictEqual(K.budget([2, 3], 1), null);
+{ // 勝つ力 = 馬 × 騎手: 1.5倍の騎手に替えると、勝ちやすさ(勝率のオッズ比)がちょうど1.5倍になる
+  const r = K.makeRace(11, 1), p = r.p, w = p.map((x, i) => x / r.horses[i].ride), up = w.map((x, i) => x * r.horses[i].ride * (i ? 1 : 1.5)), s = up.reduce((a, b) => a + b); assert(Math.abs((up[0] / (s - up[0])) / (p[0] / (1 - p[0])) - 1.5) < 1e-9);
+  assert.strictEqual(new Set(r.horses.map(h => h.jk.id)).size, K.N, '騎手は重複しない'); assert(r.horses.every(h => h.ride >= .7 && h.ride <= 1.9));
+}
 console.log('OK: レース計算');

@@ -19,4 +19,7 @@ for (let i = 0; i < 3; i++) {
 assert.strictEqual(R.g.phase, 'race'); R.reopen(); assert.strictEqual(R.g.phase, 'room'); assert.strictEqual(R.g.seats.length, 2);
 R.hello(C, 'c'); R.hello('dddddddd', 'd'); assert.strictEqual(R.hello('eeeeeeee', 'e'), 'full'); R.leave(C); assert.strictEqual(R.g.seats.length, 3);
 assert.strictEqual(cleanView({ ...R.view(A), n: 99 }), null);
+// キャラクターと、投票の制限時間
+const Q = new Room(); Q.hello(A, 'a', 3); Q.hello(B, 'b', 99); assert.deepStrictEqual(Q.view(A).seats.map(s => s.ch), [3, 0]); Q.setup(3, false, 5); assert.strictEqual(Q.g.limit, 30); Q.setup(3, false, 5000); assert.strictEqual(Q.g.limit, 999); Q.setup(3, false, 45); assert(Q.start(9));
+assert(Q.view(B).remain > 44000 && Q.view(B).remain <= 45000); Q.bets(A, Q.key, [bet('tan', '通常', [[1]], 500)]); assert(!Q.check(Q.g.until - 1)); assert(Q.check(Q.g.until), '時間切れで始まる'); assert.strictEqual(Q.g.phase, 'race'); assert.strictEqual(Q.g.seats[0].bets.length, 1); assert.strictEqual(cleanView(JSON.parse(JSON.stringify(Q.view(B)))).seats[0].ch, 3);
 console.log('OK: 部屋の進行');

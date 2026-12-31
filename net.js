@@ -1,7 +1,7 @@
 /* 端末どうしを直接つなぐ(WebRTC / PeerJS)。4桁の合言葉で部屋を探し、ホスト1人に参加者がつながる。
    中身の意味は知らず、届いたものを渡すだけ。検査は room.js の側で行う。 */
 (function () {
-  const PROTO = 1; // 通信の形か engine.js の計算を変えたら上げる。版が違う人どうしはつながせない
+  const PROTO = 2; // 通信の形か engine.js の計算を変えたら上げる。版が違う人どうしはつながせない
   const PREFIX = 'keiba-wani-v1-', JOIN = 20000, SILENCE = 15000, GIVEUP = 180000;
   let lib = null;
   const load = () => window.Peer ? Promise.resolve() : (lib = lib || new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'lib/peerjs.min.js'; s.onload = ok; s.onerror = () => { lib = null; s.remove(); ng(); }; document.head.append(s); }));
@@ -38,7 +38,7 @@
         if (this.dead || !m || typeof m !== 'object') return; c.seen = performance.now();
         if (m.t === 'p') return put(c, { t: 'q' });
         if (m.t === 'hello') {
-          if (cid) return this.o.onMsg(cid, { t: 'again' }); const no = m.v !== PROTO ? 'version' : this.o.onHello(m.cid, m.name); if (no) { put(c, { t: 'no', why: no }); return setTimeout(() => c.close(), 500); }
+          if (cid) return this.o.onMsg(cid, { t: 'again' }); const no = m.v !== PROTO ? 'version' : this.o.onHello(m.cid, m.name, m.ch); if (no) { put(c, { t: 'no', why: no }); return setTimeout(() => c.close(), 500); }
           const old = this.seats.get(m.cid); cid = m.cid; this.seats.set(cid, c); if (old) old.close(); return this.o.onMsg(cid, { t: 'again' });
         }
         if (cid) { if (m.t === 'bye') { this.seats.delete(cid); setTimeout(() => c.close(), 200); } this.o.onMsg(cid, m); }
@@ -64,7 +64,7 @@
       });
       p.on('error', e => { if (this.dead || p !== this.peer || this.up) return; this.lost({ 'peer-unavailable': 'noroom', 'browser-incompatible': 'browser', webrtc: 'nat', 'negotiation-failed': 'nat' }[e.type] || 'server'); });
     }
-    hi() { put(this.conn, { t: 'hello', v: PROTO, cid: this.o.cid, name: this.o.name }); }
+    hi() { put(this.conn, { t: 'hello', v: PROTO, cid: this.o.cid, name: this.o.name, ch: this.o.ch }); }
     recv(m) {
       if (!m || typeof m !== 'object') return; this.seen = performance.now(); if (m.t === 'q') return; if (m.t === 'no') return this.fail(m.why); if (m.t === 'end') return this.fail('end');
       if (!this.up) { this.up = this.was = true; this.t0 = 0; clearTimeout(this.timer); this.status('open'); this.o.onUp(); } this.o.onMsg(m);

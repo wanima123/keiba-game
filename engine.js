@@ -20,6 +20,10 @@
   const STYLES = ['逃げ', '先行', '差し', '追込'], CONDS = ['不調', 'やや不調', '普通', '好調', '絶好調'];
   const HEAD = 'ヨフカシ ネボスケ オカワリ ハラペコ コタツ ツユダク ニドネ シメキリ ユウヤケ ミカヅキ ドンブリ ワサビ サンダル ヨリミチ モフモフ ハツユメ カツカレー ユデタマゴ ヒルサガリ ポケット'.split(' ');
   const TAIL = 'キング ダッシュ ロケット エース ハヤテ ドリーム ボンバー スター ジェット マーチ ノオト ゴロウ'.split(' ');
+  const NAMES = HEAD.flatMap(h => TAIL.map(t => h + t)); // 並び順は voice/ の音声の番号と対応する。変えたら音声も作り直す
+  /* 騎手。power=腕前の倍率、style=得意な脚質、surf=得意な馬場 */
+  const JOCKEYS = [['手綱 さばき', 1.42, 1, '芝'], ['鞍馬 乗ノ助', 1.5, 2, ''], ['駆流 はやて', 1.3, 0, '芝'], ['追川 込太郎', 1.22, 3, 'ダート'], ['差田 キレオ', 1.12, 2, '芝'], ['逃田 しのぶ', 1.1, 0, 'ダート'], ['鐙 ふみお', 1.05, 1, ''], ['馬場 よしえ', 1, 2, 'ダート'], ['蹄 鉄平', .98, 1, 'ダート'], ['牧野 のびる', .94, 3, '芝'], ['鞭谷 しなる', .9, 0, ''], ['砂川 けむり', .88, 2, 'ダート'], ['芝浦 みどり', .86, 1, '芝'], ['人参 すきお', .8, 3, ''], ['新米 たろう', .74, 0, '芝'], ['寝坊 ゆうた', .72, 2, '']].map(([name, power, style, surf], id) => ({ id, name, power, style, surf, rate: Math.round(Math.pow(power, 1.6) * 11) }));
+  const VER = 2; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
   const N = 8, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
   function rng(seed) {
@@ -64,8 +68,10 @@
       return h;
     });
     const mean = horses.reduce((a, h) => a + h.score, 0) / N;
-    const theta = horses.map(h => (h.score - mean) / 8.6);
-    horses.forEach((h, i) => { h.recent = [0, 1, 2, 3].map(() => clamp(Math.round(6 - theta[i] * 2.4 + r.norm() * 2.6), 1, 14)); });
+    const base = horses.map(h => (h.score - mean) / 8.6), ride = JOCKEYS.map(j => [r(), j]).sort((a, b) => a[0] - b[0]).slice(0, N).map(x => x[1]);
+    horses.forEach((h, i) => { const j = h.jk = ride[i], a = h.fitStyle = j.style === h.style, b = h.fitSurf = j.surf === surface; h.ride = Math.round(j.power * (a ? 1.15 : 1) * (b ? 1.08 : 1) * 100) / 100; });
+    const theta = base.map((t, i) => t + Math.log(horses[i].ride)); // 勝つ力 = 馬の力 × 騎手の倍率
+    horses.forEach((h, i) => { h.recent = [0, 1, 2, 3].map(() => clamp(Math.round(6 - base[i] * 2.4 + r.norm() * 2.6), 1, 14)); });
     const p = softmax(theta), q = softmax(theta.map(t => t + r.norm() * .22)); // p=本当の力 q=世間の評価
     const race = { seed, no, venue: v, surface, dist, going, sky, horses, p, q };
     race.ord = orders(q);
@@ -176,6 +182,9 @@
     const u = odds.map(() => 1); for (let k = odds.length; k < total; k++) { let m = 0; for (let i = 1; i < u.length; i++) if (u[i] * odds[i] < u[m] * odds[m]) m = i; u[m]++; }
     return u;
   }
+  /* 再生の速さ。映像と実況の台本が同じものを使う。1200mで約50秒、2400mで約80秒。ゴール前は約0.16倍 */
+  const playK = (race, res) => Math.max(1.25, res.best * (1 - 95 / race.dist) / (race.dist * .025 + 9));
+  const playRate = (race, res, k, lead, t) => { const third = res.T[res.order[2] - 1]; return t > third + .06 ? k * (.16 + .39 * ss(0, .5, t - third - .06)) : k * (1 - .84 * ss(75, 12, race.dist - lead)); };
   /* レース中の当たりやすさ。見えている位置取りだけから出す(結果は覗かない) */
   function liveOrders(race, res, t) {
     const x = race.horses.map((h, i) => pos(race, res, i, t)), lead = Math.max(...x), prog = clamp(lead / race.dist, 0, 1), rem = 1 - prog;
@@ -218,6 +227,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);

@@ -71,12 +71,23 @@
       m.frustumCulled = false; this.scene.add(m); return m;
     }
 
+    /* 出馬表の写真。レースと同じ3Dの馬に騎手を乗せ、横から撮る */
+    photos(race) {
+      if (this.album?.race === race) return this.album.list; const keep = this.scene, W2 = 380, H2 = 250, sc = this.scene = new T3.Scene(), cam = new T3.PerspectiveCamera(27, W2 / H2, .1, 60); sc.background = new T3.Color('#cfe5ee');
+      sc.add(new T3.HemisphereLight('#f4faff', '#6f8f55', 1.7)); const sun = new T3.DirectionalLight('#fff4dc', 2.4); sun.position.set(3, 7, 6); sc.add(sun); const lawn = new T3.Mesh(new T3.PlaneGeometry(60, 16), new T3.MeshLambertMaterial({ color: '#62b248' })); lawn.rotation.x = -Math.PI / 2; sc.add(lawn);
+      const px = this.r.getPixelRatio(); this.r.setPixelRatio(1); this.r.setSize(W2, H2, false);
+      const list = race.horses.map((h, i) => { const m = this.horse(h, i, false), ph = 1.1 + i * .8; m.tag.visible = false; this.pose(m, ph, 1); cam.position.set(1.7, 1.75, 7.2); cam.lookAt(.18, 1.32, 0); this.r.render(sc, cam); const u = this.r.domElement.toDataURL('image/jpeg', .86); sc.remove(m.G); m.G.traverse(o => { o.geometry?.dispose(); if (o.material && o.material !== this.mat) { o.material.map?.dispose(); o.material.dispose(); } }); return u; });
+      lawn.geometry.dispose(); lawn.material.dispose(); this.scene = keep; this.r.setPixelRatio(px); this.size(); this.album = { race, list }; return list;
+    }
+    pose(h, ph, A) { // 走りの1コマ。ph=足運びの位相、A=動きの大きさ
+      h.B.position.y = A * (.07 * Math.sin(ph + 1.2)); h.B.rotation.z = A * .055 * Math.sin(ph + .3); h.N.rotation.z = A * (-.1 + .12 * Math.sin(ph + 2.4)); h.tail.rotation.z = -A * (.55 + .12 * Math.sin(ph));
+      for (const l of h.legs) { const q = ph - l.ph * Math.PI * 2, s = Math.sin(q), c = Math.cos(q); l.a.rotation.z = A * ((l.hind ? .12 : .08) + .82 * s); l.b.rotation.z = -A * (l.hind ? .95 : 1.35) * Math.max(0, c) - A * .12; }
+    }
     load(race, res, mine = []) {
       this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
       this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.hold = 0; this.pause = false;
       this.lat = race.horses.map((_, i) => 2 + i * 1.75); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
-      const near = this.v, T = res.best, D = race.dist;
-      this.k = Math.max(1.25, T * (1 - 95 / D) / (D * .025 + 20 - 11)); // 観戦時間: 1200mで約50秒、2400mで約80秒
+      this.k = K.playK(race, res);
       const sc = this.scene = new T3.Scene(), sk = SKY[race.sky]; this.flat = new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide });
       sc.background = new T3.Color(sk.low); sc.fog = new T3.Fog(sk.low, 260, 900);
       sc.add(new T3.HemisphereLight('#eaf4ff', '#5d7a45', sk.amb)); const sun = new T3.DirectionalLight(sk.sunc, sk.sun); sun.position.set(-60, 110, 90); sc.add(sun);
@@ -191,8 +202,7 @@
       for (let i = 0; i < n; i++) {
         const h = this.h[i], a = this.at(this.start + x[i], this.lat[i]), run = Math.min(1, x[i] / 14); h.G.position.set(a.x, 0, a.z); h.G.rotation.y = Math.atan2(-a.hz, a.hx);
         const ph = (x[i] / 7.6 + i * .37) * Math.PI * 2, stop = this.t > this.res.T[i] ? Math.max(.35, 1 - (this.t - this.res.T[i]) / 9) : 1, A = run * stop;
-        h.B.position.y = A * (.07 * Math.sin(ph + 1.2)); h.B.rotation.z = A * .055 * Math.sin(ph + .3); h.N.rotation.z = A * (-.1 + .12 * Math.sin(ph + 2.4)); h.tail.rotation.z = -A * (.55 + .12 * Math.sin(ph)); 
-        for (const l of h.legs) { const q = ph - l.ph * Math.PI * 2, s = Math.sin(q), c = Math.cos(q); l.a.rotation.z = A * ((l.hind ? .12 : .08) + .82 * s); l.b.rotation.z = -A * (l.hind ? .95 : 1.35) * Math.max(0, c) - A * .12; }
+        this.pose(h, ph, A);
       }
     }
     camera(dt) {
@@ -221,9 +231,7 @@
     }
     rate() { // 再生速度。ゴール前は通常の約0.16倍まで落とす
       if (this.demo) return 1.1; if (this.hold > 0) return 0; // 発走前のファンファーレの間
-      const rem = this.race.dist - this.lead, third = this.res.T[this.res.order[2] - 1], lo = .16;
-      if (this.t > third + .06) return this.k * lerp(lo, .55, K.ss(0, .5, this.t - third - .06));
-      return this.k * lerp(1, lo, K.ss(75, 12, rem));
+      return K.playRate(this.race, this.res, this.k, this.lead, this.t);
     }
     step(dt) {
       this.hold = Math.max(0, this.hold - dt);
