@@ -13,7 +13,12 @@ const assert = require('assert'), path = require('path'), { chromium } = require
     if (i === 0) { await g.reload(); await g.waitForSelector('[data-p="place:n"]'); await g.click('#run'); await g.click('#un'); await vote(g, 3, 5); } // 投票の途中で再読み込みし、準備を取り消して買い足す
     if (i === 1) { await h.reload(); await h.waitForSelector('[data-p="place:n"]'); await g.waitForFunction(() => !document.querySelector('#netbar') || document.querySelector('#netbar').hidden, null, { timeout: 90000 }); } // ホストが再読み込みしても続けられる
     await h.click('#run'); await h.waitForSelector('#who'); if (!i) { await h.waitForTimeout(500); await shot(h, 'wait'); } await g.click('#run');
-    await Promise.all([h, g].map(p => p.waitForSelector('#skip'))); await h.click('#skip'); await g.click('#skip'); const a = await S(h), z = await S(g);
+    await Promise.all([h, g].map(p => p.waitForSelector('#skip')));
+    if (i === 0) { // レースが始まったら、友達の馬券を名前の札で切り替えて見られる
+      assert.strictEqual(await h.locator('[data-t4]').count(), 4); assert.strictEqual(await h.locator('.mine:visible .bk1').count(), 1); await shot(h, 'race-own'); await h.click('[data-t4]:has-text("トモ")'); assert.strictEqual(await h.locator('.mine:visible .bk1').count(), 2); assert.match(await h.textContent('.mine:not([hidden])'), /単勝.*2,000円.*単勝.*500円/s); await h.waitForTimeout(1500); await shot(h, 'race-friend');
+      for (const k of [2, 3]) { await h.click(`[data-t4="${k}"]`); assert(await h.locator('.mine:visible .bk1').count()); } await shot(h, 'race-cpu'); await h.click('[data-t4="0"]');
+    }
+    await h.click('#skip'); await g.click('#skip'); if (i === 0) { await h.click('.ob4:has-text("トモ") summary'); assert.strictEqual(await h.locator('.ob4[open] .tk').count(), 2); await shot(h, 'result-friend'); } const a = await S(h), z = await S(g);
     const by = s => Object.fromEntries(s.players.map(p => [p.name, p.bal])); assert.deepStrictEqual(by(a), by(z), '2台の所持金が一致'); assert.strictEqual(a.seed, z.seed); assert.strictEqual(z.placed.length, i ? 1 : 2);
     if (i < 2) { await h.click('#nx'); if (!i) { await h.waitForFunction(() => /1\/2人/.test(document.querySelector('#nx').textContent)); await shot(h, 'result'); } await g.click('#nx'); } else { await h.click('#nx'); await g.click('#nx'); await shot(g, 'final'); }
   }
