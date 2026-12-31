@@ -11,6 +11,9 @@ const assert = require('assert'), path = require('path'), { chromium } = require
     await c('#pip [data-m="j"]'); const seen = new Set(), who = new Set(); for (let k = 0; k < 8; k++) { seen.add(await p.getAttribute('.scn', 'aria-label')); who.add(await p.textContent('.pc b')); await c('#pip [data-a="1"]'); } assert.strictEqual(seen.size, 8, '騎手のようすは重ならない'); assert.strictEqual(who.size, 8); await c('#pip [data-m="h"]'); assert(await p.isHidden('.pj'));
     await c('#pip [data-a="x"]'); assert.strictEqual(await p.locator('#pip').count(), 0); await c('[data-p="info"]'); await c('#back'); assert.strictEqual(await p.locator('#pip').count(), 0, '消したまま'); await c('.padbtn'); await p.waitForSelector('#pip canvas'); await c('#pip [data-a="x"]');
   }
+  { // 式別の説明
+    await c('[data-p="place:n"]'); await g('race:n'); await g('type'); assert.strictEqual(await p.locator('.ib').count(), 8); await c('[data-i="wide"]'); assert.match(await p.textContent('#tip'), /ワイド.*3着まで.*28通り.*約11%/s); assert.strictEqual(await p.locator('.wn>span').count(), 3); await c('#tx'); assert.strictEqual(await p.locator('#tip').count(), 0); await c('[data-i="tan3"]'); await p.mouse.click(5, 5); assert.strictEqual(await p.locator('#tip').count(), 0); assert.strictEqual(await p.textContent('.pat h1'), '式別'); await c('#tomenu');
+  }
   { // 馬番の画面のオッズが、選んでいる式別のものになっている
     const K = require('../engine.js'), s = await S(), r = K.makeRace(s.seed, 1), od = n => p.textContent(`[data-o="${n}"]`), low = o => Array.isArray(o) ? o[0] : o, f = o => o >= 1000 ? Math.round(o).toLocaleString() : o.toFixed(1), rng = o => `${f(o[0])}〜${f(o[1])}`, to = async t => { await c('#tomenu'); await c('[data-p="place:n"]'); await g('race:n'); await g('type'); await g(t); };
     await to('tan'); assert.strictEqual(await od(3), f(r.odds.tan[3])); await to('fuku'); assert.strictEqual(await od(3), rng(r.odds.fuku[3]));

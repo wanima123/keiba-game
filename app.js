@@ -115,6 +115,8 @@
   }
   const base = () => `${race.venue.name}${day} ＞ ${S.idx + 1}R`;
   const crumb = (...a) => [base(), ...a].filter(Boolean).join(' ＞ ');
+  const ibtn = k => `<button class="ib" data-i="${k}" aria-label="${T[k].name}の説明"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M12 11v5.4M12 7.4v.2"/></svg></button>`; // 式別の右の小さな「i」
+  const trows = l => `<div class="rows">${l.map(([k, t]) => `<div class="rw"><button data-g="${k}"><b>${t}</b></button>${ibtn(k)}</div>`).join('')}</div>`;
   const rows = l => `<div class="rows">${l.map(([d, t, s, c]) => `<button ${d ? `data-g="${d}"` : 'disabled'} class="${c || ''}"><b>${t}</b><span>${s || ''}</span></button>`).join('')}</div>`;
   const G = (t, id, c = 'g1') => `<button class="bt ${c}" id="${id}">${t}</button>`;
   const onRows = f => $$('[data-g]').forEach(b => b.onclick = () => f(b.dataset.g));
@@ -173,6 +175,22 @@
   }
   const comboOdds = (b, k = b.combos[0]) => race.odds[b.type][k];
 
+  /* 式別の説明。例は「1着3番・2着7番・3着5番」で決まったレース */
+  const HELP = {
+    tan: ['1着になる馬を当てます。', '選ぶのは1頭。一番シンプルな買い方です。'], fuku: ['3着までに入る馬を当てます。', '1着でも3着でも当たりです。当たりやすいぶん、払い戻しは少なめです。'],
+    waku: ['1着と2着の「枠」の組み合わせを当てます。', '順番は問いません。このゲームは1枠に1頭なので、当たり方は馬連と同じです。'], uren: ['1着と2着の2頭を当てます。', 'どちらが1着でも当たりです。'],
+    wide: ['3着までに入る2頭を当てます。', '2頭とも3着以内なら、順番は問いません。当たりの組が3つあります。'], utan: ['1着と2着の2頭を、順番どおりに当てます。', '馬連より難しいぶん、払い戻しは多めです。'],
+    fuku3: ['1着から3着までの3頭を当てます。', '順番は問いません。'], tan3: ['1着から3着までの3頭を、順番どおりに当てます。', '一番難しく、一番大きな払い戻しが狙えます。']
+  };
+  function typeHelp(k) {
+    if ($('#tip')) return; const top = [3, 7, 5], win = K.winners(k, top), all = Object.keys(race.odds[k]).length, d = document.createElement('div'), from = document.activeElement; d.id = 'tip';
+    d.innerHTML = `<div class="tb1" role="dialog" aria-modal="true" aria-label="${T[k].name}の説明"><header><b>${T[k].name}</b><button id="tx" aria-label="閉じる">✕</button></header><p class="t1">${HELP[k][0]}</p><p>${HELP[k][1]}</p>
+      <div class="ex"><p>たとえば、こう決まったら</p><div class="po">${top.map((n, i) => `<span>${i + 1}着${w8(n)}</span>`).join('')}</div><p>当たりの馬券</p><div class="wn">${win.map(w => `<span>${w.split(/[->]/).map(n => w8(+n)).join(T[k].ordered ? '<i>→</i>' : '<i>－</i>')}</span>`).join('')}</div></div>
+      <dl><div><dt>組み合わせ</dt><dd>${all}通り</dd></div><div><dt>勘で1点買って当たる確率</dt><dd>約${(win.length / all * 100).toFixed(win.length / all < .01 ? 1 : 0)}%</dd></div></dl></div>`;
+    const close = () => { d.remove(); removeEventListener('keydown', esc); from?.focus?.({ preventScroll: true }); }, esc = e => { if (e.key === 'Escape') close(); }; d.onclick = e => { if (e.target === d || e.target.closest('#tx')) close(); }; addEventListener('keydown', esc); document.body.append(d); $('#tx', d).focus();
+  }
+  addEventListener('click', e => { const b = e.target.closest('.ib'); if (b) typeHelp(b.dataset.i); });
+
   const P = {
     menu() {
       const broke = me().bal < 100 && !S.placed.length, done = S.placed.length > 0, wait = S.cart.length || S.draft.length;
@@ -190,7 +208,7 @@
       const l = []; for (let i = 0; i < S.n; i++) { const r = i === S.idx ? race : K.makeRace(S.seed, i + 1); if (r.venue.name === race.venue.name) l.push(i === S.idx ? [w === 'o' ? 'okind' : 'type', `${i + 1}R　${r.surface}${r.dist}m`, post(i)] : ['', `${i + 1}R　${r.surface}${r.dist}m`, i < S.idx ? '確定' : '発売前', 'off']); }
       scr('レース', race.venue.name + day, rows(l), { cr: '<span>締切時刻</span>' }); onRows(go);
     },
-    type() { scr('式別', crumb(), rows(Object.entries(T).map(([k, v]) => [k, v.name]))); onRows(t => { cur.type = t; const m = K.methods(t); if (m.length > 1) go('method'); else chooseMethod('n', 'pick', 'amt'); }); },
+    type() { scr('式別', crumb(), trows(Object.entries(T).map(([k, v]) => [k, v.name]))); onRows(t => { cur.type = t; const m = K.methods(t); if (m.length > 1) go('method'); else chooseMethod('n', 'pick', 'amt'); }); },
     method() { scr('方式', crumb(T[cur.type].name), rows(K.methods(cur.type).map(m => [m.id, m.name]))); onRows(id => chooseMethod(id, 'pick', 'amt')); },
     pick(i) { i = +i; pickStep(i, () => go(i + 1 < cur.m.cols.length ? 'pick:' + (i + 1) : 'amt')); },
     amt() {
@@ -243,7 +261,7 @@
     },
     otype() {
       const l = Object.entries(T).filter(([k]) => cur.kind !== 'h' || k !== 'waku');
-      scr('式別', crumb({ t: '式別', p: '人気順', h: `馬から ＞ ${cur.hs.length}頭` }[cur.kind]), `${rows(l.map(([k, v]) => [k, `${v.name}<small>（選択中件数：${oc(k)}）</small>`]))}${osum()}<p class="tip" style="color:var(--red)">※合計件数は、このレースで選択中の件数の合計です。</p><div class="pb">${G('金額入力画面へ', 'am')}</div>`);
+      scr('式別', crumb({ t: '式別', p: '人気順', h: `馬から ＞ ${cur.hs.length}頭` }[cur.kind]), `${trows(l.map(([k, v]) => [k, `${v.name}<small>（選択中件数：${oc(k)}）</small>`]))}${osum()}<p class="tip" style="color:var(--red)">※合計件数は、このレースで選択中の件数の合計です。</p><div class="pb">${G('金額入力画面へ', 'am')}</div>`);
       onRows(t => { cur.type = t; cur.sort = cur.kind === 'h' ? 'n' : 'o'; cur.pg = 0; cur.m = null; if (cur.kind === 't' && K.methods(t).length > 1) go('omethod'); else go('olist'); }); $('#am').disabled = !cur.os.length; $('#am').onclick = toAmount;
     },
     omethod() { scr('方式', crumb(T[cur.type].name), rows(K.methods(cur.type).map(m => [m.id, m.name]))); onRows(id => { if (id === 'n') { cur.m = null; go('olist'); } else chooseMethod(id, 'opick', 'olist'); }); },
@@ -442,7 +460,7 @@
     $$('.rankrow.me').forEach(e => { e.style.background = '#fff'; e.style.color = 'var(--turf)'; }); $('#again').onclick = () => { if (S.online) { S.phase = 'room'; S.fin = S.key.split(':')[0]; S.key = S.rdy = ''; save(); if (NET && NET.room) { NET.room.reopen(); return cast(); } return draw(); } S.phase = 'lobby'; nav = ['home']; save(); draw(); };
   }
   function draw() {
-    if (S.phase !== 'lobby' && $('#sheet') && !gl.pause) { const h = S.phase; if (h !== draw.p) $('#sheet').remove(); } draw.p = S.phase; // 対戦が先へ進んだら、開いたままのメニューは閉じる
+    if (S.phase !== 'lobby' && $('#sheet') && !gl.pause) { const h = S.phase; if (h !== draw.p) $('#sheet').remove(); } if (S.phase !== draw.p && $('#tip')) $('#tip').remove(); draw.p = S.phase; // 対戦が先へ進んだら、開いたままのメニューは閉じる
     pip.sync(); if (S.phase !== 'race' && gl) { if (!gl.pad) gl.stop(); snd.endRace(); } if (S.phase !== 'race' && S.phase !== 'result') vo.stop();
     if (S.phase === 'room') return room();
     if (S.phase === 'lobby') return nav[0] === 'career' ? P.career() : lobby();
