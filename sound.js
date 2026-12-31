@@ -47,6 +47,12 @@
       const v = goal ? .1 + .5 * roar : gl.slow ? .1 : .035 + .2 * clamp((620 - rem) / 480, 0, 1); to(crowd.gain, v * (talk ? .55 : 1), goal ? .08 : .3); to(muf.frequency, goal ? 6500 : gl.slow ? 420 : 3800, goal ? .05 : .25);
       if (gl.slow && !goal && rem < 60) { beat -= dt; if (beat <= 0) { beat = .82; hit(thud[0], 1.1, .55); hit(thud[2], .7, .5, .2); } } // スロー中は心臓の音
     },
+    /* アルティメットモード */
+    howl() { tone(290, 0, .5, .16, 'triangle', 560); tone(560, .42, 1.2, .16, 'triangle', 500); tone(500, 1.5, .5, .1, 'triangle', 330); tone(870, .42, 1.1, .04, 'sine', 780); },
+    chomp() { hit(thud[0], 1.4, .8); hit(thud[2], 1.4, 1.5, .02); tone(170, .02, .22, .3, 'square', 60); hit(thud[1], 1.1, .7, .3); hit(thud[1], .9, .8, .48); },
+    toss() { tone(520, 0, .5, .12, 'sine', 1500); }, splat() { tone(420, 0, .1, .14, 'triangle', 180); hit(thud[3], .7, 1.6); },
+    skid() { tone(1500, 0, .16, .16, 'triangle', 2600); tone(2600, .15, .6, .13, 'triangle', 420); hit(thud[0], 1, 1, .55); },
+    quake() { if (!ok()) return; for (let i = 0; i < 16; i++) hit(thud[i % 4], 1.5 - i * .05, .35 + Math.random() * .25, i * .13); const o = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; o.buffer = noise; f.type = 'lowpass'; f.frequency.value = 95; g.gain.setValueAtTime(2.6, t); g.gain.exponentialRampToValueAtTime(.01, t + 2.8); o.connect(f); f.connect(g); g.connect(out); o.start(t); },
     chime() { [[659, 0], [784, .36], [988, .72], [1319, 1.08]].forEach(([f, t]) => { tone(f, t, 1.1, .11); tone(f * 2.76, t, .35, .02); }); }, // 場内アナウンスの合図
     tick() { tone(1400, 0, .06, .12, 'triangle'); },
     hush() { if (c) to(crowd.gain, 0, .1); },

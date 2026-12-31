@@ -25,6 +25,19 @@ const assert = require('assert'), path = require('path'), { chromium } = require
   await g.click('#again'); await g.waitForFunction(() => /待っています/.test(document.body.textContent)); await h.click('#again'); await g.waitForSelector('.hm >> nth=1'); await h.fill('#lim', '5'); await h.press('#lim', 'Enter'); await g.waitForFunction(() => /30秒/.test(document.body.textContent)); await h.click('#st'); await g.waitForSelector('[data-p="place:n"]'); assert.deepStrictEqual((await S(g)).players.slice(0, 2).map(p => p.ch), [3, 1]);
   await vote(g, 1, 10); await shot(g, 'limit'); await Promise.all([h, g].map(p => p.waitForSelector('#skip', { timeout: 40000 }))); assert.strictEqual((await S(g)).placed.length, 1); assert.strictEqual((await S(h)).bets[1].length, 1, '時間切れ: 押さなくても始まり、買った分は残る'); // もう1戦
   await h.click('.mb'); await h.click('#mhome'); await h.click('#mhome'); await g.waitForFunction(() => /部屋が閉じられました/.test(document.body.textContent)); await h.waitForSelector('#solo');
+  { // アルティメットモード: 片方が投げたバナナが両方に届き、全員が投げ終わるまで結果を待ち、所持金も一致する
+    await h.click('#multi'); await h.click('#mk'); await h.waitForSelector('.code'); const c2 = await h.textContent('.code'); await g.fill('#code', c2); await g.click('#jo'); await h.waitForSelector('.hm >> nth=1'); await h.click('[data-u4="1"]'); await g.waitForFunction(() => /アルティメットモード/.test(document.body.textContent)); await h.click('[data-n="3"]'); await g.waitForFunction(() => /全3レース/.test(document.body.textContent)); await h.click('#st');
+    for (let i = 0; i < 3; i++) {
+      await g.waitForSelector('[data-p="place:n"]'); await vote(h, 1, 10); await vote(g, 2, 20); await h.click('#run'); await g.click('#run'); await Promise.all([h, g].map(p => p.waitForSelector('#skip')));
+      if (i === 0) {
+        await g.waitForSelector('#ban:not(:disabled)', { timeout: 120000 }); await h.click('#skip'); await h.waitForFunction(() => /待っています/.test(document.querySelector('#telop').textContent)); assert.strictEqual((await S(h)).phase, 'race', '友達が投げ終わるまで結果を出さない');
+        await g.focus('#ban'); await g.keyboard.press('Enter'); await h.waitForSelector('#nx'); assert.strictEqual((await S(h)).bans.length, 1); await g.click('#skip');
+      } else await Promise.all([h.click('#skip'), g.click('#skip')]);
+      await Promise.all([h, g].map(p => p.waitForSelector('#nx'))); const a = await S(h), z = await S(g), by = s => Object.fromEntries(s.players.map(p => [p.name, p.bal])); assert.deepStrictEqual(a.bans, z.bans); assert.deepStrictEqual(a.hist[0].o, z.hist[0].o, '着順が一致'); assert.deepStrictEqual(by(a), by(z), '所持金が一致'); await h.click('#nx'); await g.click('#nx');
+      if (i < 2) { await g.waitForSelector('[data-p="place:n"]'); assert.deepStrictEqual(by(await S(h)), by(a), 'ホストの精算とも一致'); }
+    }
+    await g.click('#again'); await h.click('#again'); await g.waitForSelector('.hm >> nth=1'); await h.click('#lv'); await g.waitForFunction(() => /部屋が閉じられました/.test(document.body.textContent));
+  }
   await g.fill('#code', '0000' === code ? '1111' : '0000'); await g.click('#jo'); await g.waitForFunction(() => /部屋が見つかりません/.test(document.body.textContent)); assert.deepStrictEqual(err, []);
   await b.close(); srv.close(); console.log('OK: 2台での対戦'); process.exit();
 })().catch(e => { console.error(e); process.exit(1); });

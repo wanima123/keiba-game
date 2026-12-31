@@ -4,7 +4,7 @@
   const WAKU = ['#ffffff', '#1c1c1e', '#e0242b', '#1f5fd0', '#f6d21c', '#1d9a4a', '#f28a1b', '#f58fb4'];
   const INK = ['#111', '#fff', '#fff', '#fff', '#111', '#fff', '#111', '#111'];
   const COAT = [['#9a4f22', '#c98a4b'], ['#5d3019', '#1b120d'], ['#3a2017', '#120c0a'], ['#c9c9c6', '#8f9092'], ['#211d1e', '#0c0b0c'], ['#7c3e1d', '#1c110b']];
-  const W = 22, GW = 1.62, SKY = {
+  const { W, GW } = K.ULT, SKY = {
     day: { top: '#2f86d6', low: '#cfe9f7', sun: 2.5, amb: 1.5, sunc: '#fff4dc', grass: 1 },
     dusk: { top: '#4a5fa8', low: '#ffb27a', sun: 2.3, amb: 1.25, sunc: '#ffc08a', grass: .95 },
     night: { top: '#0b1734', low: '#2c4a78', sun: 2.1, amb: 1.2, sunc: '#e6efff', grass: .8 }
@@ -138,7 +138,8 @@
         const sp = new T3.Sprite(new T3.SpriteMaterial({ map: tex(128, 128, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill(); c.fillStyle = '#e0242b'; c.font = '900 72px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(d / 200, 64, 68); }) })); sp.scale.set(2, 2, 1); sp.position.set(p.x, 4.7, p.z); sc.add(sp);
       }
       this.scenery(rnd, g, sk); this.goal(); this.gate();
-      this.h = race.horses.map((h, i) => this.horse(h, i, mine.includes(h.no)));
+      this.h = race.horses.map((h, i) => this.horse(h, i, mine.includes(h.no), false, !!res.sim)); this.fx = new Map(); this.ring = null;
+      if (res.sim) { this.ring = new T3.Mesh(new T3.RingGeometry(.9, 1.35, 28), new T3.MeshBasicMaterial({ color: '#ffe11a', transparent: true, opacity: .9, depthTest: false })); this.ring.rotation.x = -Math.PI / 2; this.ring.renderOrder = 4; this.ring.visible = false; sc.add(this.ring); }
       this.place(0); this.camera(1); this.r.render(sc, this.cam); this.size();
     }
     scenery(rnd, g, sk) {
@@ -184,18 +185,19 @@
       const a = this.at(this.start, 2); G.position.set(a.x - a.hx * .4, 0, a.z - a.hz * .4); G.rotation.y = Math.atan2(-a.hz, a.hx); if (this.v.dir < 0) G.scale.z = -1; this.scene.add(G);
       if (this.v.dir < 0) G.children[0].material = this.flat;
     }
-    horse(h, i, mine, bare) { // bare=騎手なし(パドック用)
+    horse(h, i, mine, bare, split) { // bare=騎手なし(パドック用) split=騎手を別の部品にする(落馬できるように)
       const G = new T3.Group(), B = new T3.Group(), [c, dk] = COAT[h.coat], w = K.frame(h.no) - 1, two = K.second(h.no), col = WAKU[w], ink = INK[w], S = (a, b, d) => { const g = new T3.SphereGeometry(1, 14, 10); g.scale(a, b, d); return g; }, sub = w === 1 ? '#f1f1f1' : w === 0 ? '#c9d2d8' : '#ffffff';
       const cap = (r, l) => new T3.CapsuleGeometry(r, l, 3, 8);
-      B.add(new T3.Mesh(merge([
-        [S(.92, .37, .3), c, [0, 1.3, 0]], [S(.46, .43, .33), c, [-.62, 1.33, 0]], [S(.42, .43, .29), c, [.6, 1.3, 0]],
-        [new T3.BoxGeometry(.62, .42, .66), '#ffffff', [-.02, 1.42, 0]], [new T3.BoxGeometry(.3, .1, .4), '#3a2a20', [.08, 1.68, 0]],
-        // 騎手
-        ...(bare ? [] : [[cap(.1, .32), '#ffffff', [.02, 1.8, .24], [0, 0, 1]], [cap(.1, .32), '#ffffff', [.02, 1.8, -.24], [0, 0, 1]],
+      const rider = [[cap(.1, .32), '#ffffff', [.02, 1.8, .24], [0, 0, 1]], [cap(.1, .32), '#ffffff', [.02, 1.8, -.24], [0, 0, 1]],
         [cap(.075, .26), '#1a1a1a', [-.06, 1.55, .33], [0, 0, -.7]], [cap(.075, .26), '#1a1a1a', [-.06, 1.55, -.33], [0, 0, -.7]],
         [cap(.18, .42), col, [.18, 2.08, 0], [0, 0, -1.12]], [new T3.CylinderGeometry(.196, .196, .13, 12), sub, [.18, 2.08, 0], [0, 0, -1.12]],
         [cap(.065, .4), col, [.52, 1.95, .17], [0, 0, 1.05]], [cap(.065, .4), col, [.52, 1.95, -.17], [0, 0, 1.05]],
-        [S(.135, .14, .125), '#e9b78e', [.55, 2.27, 0]], [S(.165, .135, .155), col, [.54, 2.35, 0]], ...(two ? [[S(.075, .146, .163), '#ffffff', [.54, 2.352, 0]]] : []), [new T3.BoxGeometry(.17, .03, .2), col, [.7, 2.32, 0]]])
+        [S(.135, .14, .125), '#e9b78e', [.55, 2.27, 0]], [S(.165, .135, .155), col, [.54, 2.35, 0]], ...(two ? [[S(.075, .146, .163), '#ffffff', [.54, 2.352, 0]]] : []), [new T3.BoxGeometry(.17, .03, .2), col, [.7, 2.32, 0]]], R = new T3.Group();
+      if (split) { const m = new T3.Mesh(merge(rider), this.mat); m.position.set(-.2, -2, 0); R.add(m); R.position.set(.2, 2, 0); G.add(R); }
+      B.add(new T3.Mesh(merge([
+        [S(.92, .37, .3), c, [0, 1.3, 0]], [S(.46, .43, .33), c, [-.62, 1.33, 0]], [S(.42, .43, .29), c, [.6, 1.3, 0]],
+        [new T3.BoxGeometry(.62, .42, .66), '#ffffff', [-.02, 1.42, 0]], [new T3.BoxGeometry(.3, .1, .4), '#3a2a20', [.08, 1.68, 0]],
+        ...(bare || split ? [] : rider)
       ]), this.mat));
       const num = tex(128, 96, (x, w, hh) => { x.fillStyle = col; x.fillRect(0, 0, w, hh); x.fillStyle = ink; x.font = '900 82px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, w / 2, hh / 2 + 6); }), nm = new T3.MeshLambertMaterial({ map: num });
       for (const z of [1, -1]) { const m = new T3.Mesh(new T3.PlaneGeometry(.58, .4), nm); m.position.set(-.02, 1.42, z * .336); if (z < 0) m.rotation.y = Math.PI; B.add(m); }
@@ -212,7 +214,7 @@
       G.add(B);
       const sh = new T3.Mesh(new T3.CircleGeometry(1, 20), new T3.MeshBasicMaterial({ color: '#0b1a08', transparent: true, opacity: .34, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.set(1.35, .48, 1); sh.position.y = .025; G.add(sh);
       const tag = new T3.Sprite(new T3.SpriteMaterial({ depthTest: false, transparent: true, map: tex(128, 160, (x) => { if (mine) { x.fillStyle = '#d5202c'; x.beginPath(); x.moveTo(40, 118); x.lineTo(88, 118); x.lineTo(64, 156); x.fill(); } x.fillStyle = mine ? '#d5202c' : 'rgba(10,30,18,.55)'; x.beginPath(); x.roundRect(4, 4, 120, 116, 26); x.fill(); x.fillStyle = col; x.beginPath(); x.roundRect(16, 16, 96, 92, 16); x.fill(); x.fillStyle = ink; x.font = '900 78px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, 64, 66); }) })); tag.position.y = 3.15; tag.renderOrder = 5; G.add(tag);
-      this.scene.add(G); return { G, B, N, tail, legs, tag, mine };
+      this.scene.add(G); return { G, B, N, tail, legs, tag, mine, R, sh };
     }
     dispose() { if (!this.scene) return; this.scene.traverse(o => { o.geometry?.dispose(); const m = o.material; if (m && m !== this.mat) { m.map?.dispose(); m.dispose(); } }); this.scene = null; }
 
@@ -220,19 +222,63 @@
     place(dt) {
       const n = K.N, x = this.x = this.h.map((_, i) => this.dist(i)), lead = Math.max(...x), rem = this.race.dist - lead; this.lead = lead;
       const ord = x.map((_, i) => i).sort((a, b) => x[b] - x[a]); this.rank = ord;
-      // 横位置: 内に寄りつつ、重なる馬は外へ。直線では広がる
-      const spread = K.ss(420, 200, rem), pack = K.ss(10, 160, lead);
-      ord.forEach((i, r) => {
-        let want = lerp(2 + i * GW, 1.5, pack); if (spread) want = lerp(want, 2 + ((i * 5 + 3) % n) * 1.08, spread);
-        for (const j of ord) { if (j === i) break; if (Math.abs(x[j] - x[i]) < 3 && Math.abs(this.lat[j] - want) < 1.25) want = this.lat[j] + 1.3; }
-        want = Math.min(want, lerp(W - 2, 15.2, spread)); // 直線では、ゴールのカメラに近づきすぎないようにする
-        const d = want - this.lat[i], sp = 1.5 * dt; this.lat[i] += Math.max(-sp, Math.min(sp, d));
-      });
+      if (this.res.sim) for (let i = 0; i < n; i++) this.lat[i] = K.latAt(this.res, i, this.t); else K.lanes(ord, x, this.lat, this.race.dist, dt);
       for (let i = 0; i < n; i++) {
         const h = this.h[i], a = this.at(this.start + x[i], this.lat[i]), run = Math.min(1, x[i] / 14); h.G.position.set(a.x, 0, a.z); h.G.rotation.y = Math.atan2(-a.hz, a.hx);
         const ph = (x[i] / 7.6 + i * .37) * Math.PI * 2, stop = this.t > this.res.T[i] ? Math.max(.35, 1 - (this.t - this.res.T[i]) / 9) : 1, A = run * stop;
-        this.pose(h, ph, A);
+        this.pose(h, ph, A); if (this.res.sim) this.mishap(h, i);
       }
+      if (this.res.sim) this.fxStep();
+    }
+
+    /* ---- アルティメットモードの見た目。すべてレースの時計 t だけから決めるので、途中で結果が差し替わっても食い違わない ---- */
+    mishap(h, i) { // 滑る・落馬・狼。h.R は騎手だけの部品
+      const e = K.stateAt(this.res, i, this.t), R = h.R, B = h.B; R.visible = B.visible = true; B.rotation.x = 0; h.sh.visible = true; R.position.set(.2, 2 + B.position.y, 0); R.rotation.set(0, 0, B.rotation.z); if (!e) return;
+      const t = this.t - e.t0, d = e.t1 - e.t0, u = t / d, ss = K.ss, side = i % 2 ? 1 : -1;
+      if (e.k === 'slip') { h.G.rotation.y += ss(0, .8, u) * Math.PI * 4 * side; this.pose(h, 1.2, .55); B.rotation.x = Math.sin(u * 14) * .16 * (1 - u); B.position.y = .25 * Math.abs(Math.sin(u * 9)) * (1 - u); R.position.y = 2 + B.position.y * 2.4; R.rotation.set(Math.sin(u * 19) * .5 * (1 - u), 0, .3 * Math.sin(u * 13) * (1 - u)); return; }
+      const down = e.k === 'fall' ? ss(0, .12, u) * (1 - ss(.55, .75, u)) : 0, off = e.k === 'fall' ? ss(0, .16, u) * (1 - ss(.72, .96, u)) : ss(0, 1.1, t), hop = e.k === 'fall' ? Math.sin(Math.PI * Math.min(1, u / .16)) * 1.1 + Math.sin(Math.PI * ss(.72, .96, u)) * .9 : Math.sin(Math.PI * Math.min(1, t / 1.1)) * 1.6;
+      this.pose(h, .6, .25 * (1 - down)); B.rotation.x = -1.32 * down * side; B.position.y = .1 * down; const lie = e.k === 'fall' ? off * (1 - ss(.5, .62, u)) : 0; // 倒れる → 起き上がる → 乗り直す
+      R.position.set(.2 - .7 * off, 2 - (lie > .5 ? 1.7 : 1.15) * off + Math.max(0, hop), 1.9 * side * off); R.rotation.set(1.45 * side * lie, 0, off * .9);
+      if (e.k === 'eat') { B.visible = h.sh.visible = t < .7; h.tag.visible = false; R.position.z = 2.6 * side * off; R.position.y += .25 * off * Math.abs(Math.sin(t * 5)); }
+    }
+    actor(k) { // 狼、バナナ、土煙の形
+      const G = new T3.Group(), S = (a, b, d) => { const g = new T3.SphereGeometry(1, 12, 9); g.scale(a, b, d); return g; }, put = p => { const m = new T3.Mesh(merge(p), this.mat); G.add(m); return m; };
+      if (k === 'ban') { const p = []; for (let i = 0; i < 9; i++) { const a = -1.15 + i * .29, w = [.05, .13, .19, .22, .23, .22, .19, .13, .05][i]; p.push([S(w, w, w), i === 0 || i === 8 ? '#5a3d16' : '#ffd91a', [Math.sin(a) * .72, .82 - Math.cos(a) * .62, 0]]); } p.push([new T3.CylinderGeometry(.05, .07, .24, 6), '#6b4a1c', [.72, .72, 0], [0, 0, -.35]]); put(p); return G; }
+      if (k === 'puff') { G.b = Array.from({ length: 26 }, (_, i) => { const m = new T3.Mesh(new T3.SphereGeometry(1, 10, 8), new T3.MeshLambertMaterial({ color: ['#efe6d2', '#e4d8bf', '#f8f3e8'][i % 3], transparent: true, depthWrite: false, emissive: '#8a7f6a', emissiveIntensity: .5 })); m.a = i * 2.4; m.q = .5 + (i * .37 % 1); G.add(m); return m; }); return G; }
+      const c = '#5d6673', l = '#a9b2bd', dk = '#2c323b';
+      put([[S(.95, .4, .34), c, [0, 1.05, 0]], [S(.5, .5, .42), c, [.6, 1.16, 0]], [S(.7, .24, .26), l, [.1, .84, 0]], [S(.42, .38, .36), c, [1.22, 1.55, 0]], [new T3.CylinderGeometry(.13, .22, .62, 9), l, [1.66, 1.46, 0], [0, 0, -1.66]], [S(.1, .09, .1), '#111', [1.98, 1.5, 0]], [new T3.CylinderGeometry(.08, .15, .5, 8), '#b3262f', [1.6, 1.3, 0], [0, 0, -1.95]],
+        ...[1, -1].flatMap(z => [[new T3.ConeGeometry(.14, .4, 6), dk, [1.08, 1.98, .19 * z]], [S(.07, .085, .04), '#ffd21f', [1.5, 1.68, .2 * z]], [S(.03, .05, .02), '#111', [1.54, 1.68, .235 * z]], [new T3.ConeGeometry(.035, .16, 5), '#fff', [1.8, 1.31, .1 * z], [Math.PI, 0, 0]], [new T3.ConeGeometry(.035, .13, 5), '#fff', [1.62, 1.31, .13 * z], [Math.PI, 0, 0]]]), [new T3.CapsuleGeometry(.15, .75, 3, 8), dk, [-1.25, 1.2, 0], [0, 0, 1.15]]]);
+      G.legs = [[-.6, .2, 0], [-.6, -.2, .12], [.6, .18, .5], [.6, -.18, .62]].map(([x, z, ph]) => { const a = new T3.Group(); a.position.set(x, .95, z); a.add(new T3.Mesh(merge([[new T3.CylinderGeometry(.12, .075, .85, 7), c, [0, -.42, 0]], [S(.15, .07, .11), dk, [.06, -.88, 0]]]), this.mat)); G.add(a); return { a, ph }; }); G.scale.setScalar(1.45); return G;
+    }
+    fxStep() {
+      const t = this.t, log = this.res.sim.log, X = this.x, alive = i => !K.isGone(this.res, i, t), seen = new Set(), get = (id, k) => { seen.add(id); let o = this.fx.get(id); if (!o) { o = this.actor(k); this.fx.set(id, o); this.scene.add(o); } return o; }, set = (o, s, lat, y = 0) => { const a = this.at(this.start + s, lat); o.position.set(a.x, y, a.z); o.rotation.y = Math.atan2(-a.hz, a.hx); return a; };
+      const puff = (id, s, lat, u, z) => { if (u < 0 || u > 1) return; const o = get(id, 'puff'); set(o, s, lat); o.b.forEach((m, i2) => { const r = z * (.5 + 1.3 * Math.sqrt(u)) * m.q; m.position.set(Math.cos(m.a) * r, .42 * z * (m.q * (i2 % 3) * .55 + .35 + u * 1.3), Math.sin(m.a) * r); m.scale.setScalar(z * m.q * (.16 + .42 * Math.sin(Math.PI * Math.min(1, u * 1.1 + .15)))); m.material.opacity = Math.min(.62, (1 - u) * 1.3); }); };
+      for (const e of log) {
+        if (t < e.t) break;
+        if (e.k === 'wolf') {
+          const last = this.rank.filter(alive).pop(), o = get('wolf', 'wolf'), v = e.t < 0 ? 0 : (t - e.t) / (e.at - e.t), on = t < e.at; if (t > e.at + 14) { o.visible = false; continue; } o.visible = true;
+          const goal = K.pos(this.race, this.res, e.i, e.at), s = on ? X[last] - lerp(34, 3.2, K.ss(0, .94, v)) - 0 : goal - .4, lat = on ? lerp(10, this.lat[last], K.ss(.1, .8, v)) : this.res.sim ? K.latAt(this.res, e.i, e.at) : 4, j = Math.max(0, Math.min(1, (t - e.at + .7) / 1.1)); set(o, on ? s + 2.4 * K.ss(.93, 1, v) : s, lat, Math.sin(Math.PI * j) * 1.5);
+          const run = on ? 1 : 0, ph = (s / 5.2) * Math.PI * 2; o.legs.forEach(l => { l.a.rotation.z = run * .95 * Math.sin(ph - l.ph * Math.PI * 2); }); o.rotation.z = run * .1 * Math.sin(ph) * Math.sign(1) + (j > 0 && j < 1 ? .3 - .6 * j : 0); if (!on) o.position.y += .05 * Math.abs(Math.sin(t * 4));
+        } else if (e.k === 'throw') {
+          const key = 'ban' + e.w + '|' + e.at, hit = log.find(z => z.k === 'slip' && z.w === e.w && z.at === e.at); if (hit && t > hit.t + 1.6) continue; const o = get(key, 'ban'), u = (t - e.t) / (e.at - e.t);
+          const a = set(o, e.s, e.lat); if (!o.from) { const q = this.at(this.start + e.s - 6, W + 9); o.from = this.mineW === e.w ? this.cam.position.clone().lerp(V(a.x, 0, a.z), .16) : V(q.x, 5, q.z); }
+          if (u < 1) { const p = o.from.clone().lerp(V(a.x, .1, a.z), u); o.position.set(p.x, p.y + Math.sin(Math.PI * u) * 5, p.z); o.rotation.set(u * 9, u * 7, 0); o.scale.setScalar(1.25); }
+          else if (hit && t >= hit.t) { const w = (t - hit.t) / 1.6; o.position.y = Math.sin(Math.PI * w) * 4.5; o.rotation.set(w * 14, w * 5, 0); } else { o.rotation.x = 0; o.scale.setScalar(1.25 + .12 * Math.sin(t * 6)); }
+        } else if (e.k === 'slip') puff('p' + e.i + '|' + e.t, K.pos(this.race, this.res, e.i, e.t) + 2, K.latAt(this.res, e.i, e.t), (t - e.t) / 1.8, .8);
+        else if (e.k === 'eat') puff('eat', K.pos(this.race, this.res, e.i, e.t), K.latAt(this.res, e.i, e.t), (t - e.t) / 3.6, 2.1);
+        else if (e.k === 'quake' && t < e.t + 3) this.h.forEach((h, i) => { if (alive(i)) puff('q' + i, X[i], this.lat[i], (t - e.t - .3) / 2, .8); });
+      }
+      for (const [id, o] of this.fx) if (!seen.has(id)) { this.scene.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material !== this.mat) m.material.dispose(); }); this.fx.delete(id); }
+    }
+    setRes(res) { this.res = res; } // バナナが増えて結果が変わったとき
+    /* 画面の点が指している芝の上の場所。{ s: スタートからのm, lat: 内ラチからのm } */
+    ground(px, py) {
+      const b = this.el.getBoundingClientRect(), v = V((px - b.left) / b.width * 2 - 1, 1 - (py - b.top) / b.height * 2, .5).unproject(this.cam).sub(this.cam.position).normalize(), c = this.cam.position; v.y = Math.min(v.y, -.035); const k = Math.min(110, c.y / -v.y), P = [c.x + v.x * k, c.z + v.z * k]; let best = null, bd = 1e9;
+      for (let s = this.lead - 80; s <= this.lead + 60; s += .5) { const a = this.at(this.start + s, 9), d = Math.hypot(a.x - P[0], a.z - P[1]); if (d < bd) { bd = d; best = [s, 9 + (P[0] - a.x) * a.ox + (P[1] - a.z) * a.oz]; } }
+      return { s: best[0], lat: Math.max(1.2, Math.min(W - 1.5, best[1])) };
+    }
+    aim(px, py) { // 狙っている場所に輪を出す。px がなければ消す
+      if (!this.ring) return null; if (px === undefined) { this.ring.visible = false; return null; } const g = this.ground(px, py), a = this.at(this.start + g.s, g.lat); this.ring.visible = true; this.ring.position.set(a.x, .06, a.z); return g;
     }
     camera(dt) {
       const x = this.x, rem = this.race.dist - this.lead, c = this.cam, asp = c.aspect, wide = asp < 1 ? 1 : .8;
@@ -240,6 +286,7 @@
       let mid = top.reduce((a, i) => a + x[i], 0) / 5, lat = top.reduce((a, i) => a + this.lat[i], 0) / 5, ty = 1.3;
       const P = { tv: [-1.45, .2, 24, 1], pack: [-.72, .1, 10.5, .5], top: [-Math.PI, .92, 34, 1] }[this.preset];
       let [yaw, pit, dist, gp] = P; dist = (dist + gap * gp * .7) * wide;
+      let act = null; if (this.res.sim) { act = this.res.sim.log.find(e => e.k === 'wolf' && this.t > e.at - 4.5 && this.t < e.at + 2.4 && rem > 170); if (act && this.focus < 0) { const on = this.t < act.at, i = on ? this.rank.filter(z => !K.isGone(this.res, z, this.t)).pop() : act.i; mid = x[i] + (on ? 2.2 : -1); lat = this.lat[i]; dist = this.preset === 'top' ? 20 : 15; dist *= wide; yaw = this.preset === 'top' ? yaw : -1.15; } } // 狼が襲うところは、カメラが最後尾を映す
       if (this.focus >= 0) { mid = x[this.focus]; lat = this.lat[this.focus]; dist = this.preset === 'top' ? 24 : this.preset === 'tv' ? 13 : 8; dist *= wide; }
       // 中心の移動は滑らかに。ただし追従中の馬は必ず画面中央
       const f = Math.min(1, dt * 5); if (this.cx == null || dt >= 1) { this.cx = mid; this.cl = lat; this.cd = dist; } if (this.focus >= 0) { this.off = lerp(this.off || 0, 0, f); } else this.off = 0;
@@ -255,6 +302,7 @@
         const gpos = V(gp.x, 2.7, gp.z), gt = V(gl.x - back * a.hx * 1, lerp(2.5, 1.6, k), lerp(gl.z, gl.z - 1.5, k));
         pos.lerp(gpos, b); look = tgt.clone().lerp(gt, b); hf = lerp(44, lerp(asp < 1 ? 50 : 62, 22, k), b);
       }
+      const qk = this.res.sim && this.res.sim.log.find(e => e.k === 'quake' && this.t > e.t && this.t < e.t + 5); if (qk) { const a = .55 * (1 - (this.t - qk.t) / 5); pos.y += Math.sin(this.t * 41) * a; pos.x += Math.sin(this.t * 53) * a; look = look.clone(); look.y += Math.sin(this.t * 47) * a * .8; } // 地震の揺れ
       c.position.copy(pos); c.lookAt(look);
       const t = Math.tan(hf * Math.PI / 360); c.fov = Math.min(80, 2 * Math.atan(asp < 1.25 ? t / asp : t / 1.25 * .95) * 180 / Math.PI); c.updateProjectionMatrix();
     }
@@ -267,8 +315,8 @@
       this.hold = Math.max(0, this.hold - dt);
       this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
       if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < 90; }
-      const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo; h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });
-      const o = this.res.order; while (this.crossed.length < K.N && this.t >= this.res.T[o[this.crossed.length] - 1]) this.crossed.push(o[this.crossed.length]);
+      const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo && !K.isGone(this.res, i, this.t); h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });
+      const o = this.res.order; while (this.crossed.length < K.FIN(this.res) && this.t >= this.res.T[o[this.crossed.length] - 1]) this.crossed.push(o[this.crossed.length]);
     }
     play(onFrame) { this.onFrame = onFrame; this.on = true; this.last = 0; cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop); }
     stop() { this.on = false; cancelAnimationFrame(this.raf); }

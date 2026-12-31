@@ -22,4 +22,9 @@ assert.strictEqual(cleanView({ ...R.view(A), n: 99 }), null);
 // キャラクターと、投票の制限時間
 const Q = new Room(); Q.hello(A, 'a', 3); Q.hello(B, 'b', 99); assert.deepStrictEqual(Q.view(A).seats.map(s => s.ch), [3, 0]); Q.setup(3, false, 5); assert.strictEqual(Q.g.limit, 30); Q.setup(3, false, 5000); assert.strictEqual(Q.g.limit, 999); Q.setup(3, false, 45); assert(Q.start(9));
 assert(Q.view(B).remain > 44000 && Q.view(B).remain <= 45000); Q.bets(A, Q.key, [bet('tan', '通常', [[1]], 500)]); assert(!Q.check(Q.g.until - 1)); assert(Q.check(Q.g.until), '時間切れで始まる'); assert.strictEqual(Q.g.phase, 'race'); assert.strictEqual(Q.g.seats[0].bets.length, 1); assert.strictEqual(cleanView(JSON.parse(JSON.stringify(Q.view(B)))).seats[0].ch, 3);
+// アルティメットモード: バナナは1人1本。全員が投げ終わるまで精算しない
+const Z = new Room(); Z.hello(A, 'a'); Z.hello(B, 'b'); Z.setup(3, true, 60, true); assert(Z.start(77)); const zk = Z.key; for (const c of [A, B]) { Z.bets(c, zk, [bet('fuku', '通常', [[1, 2, 3]], 500)]); Z.ready(c, zk, 'bet', 1); }
+assert.strictEqual(Z.g.phase, 'race'); assert(!Z.g.lock); assert(Z.ban(A, zk, { w: 3, at: 40, s: 640, lat: 2 })); assert.strictEqual(Z.g.bans[0].w, 0, '席はホストが決める'); assert(!Z.ban(A, zk, { at: 41, s: 640, lat: 2 }), '1人1本'); assert(!Z.ban(B, 'x:0', { at: 41, s: 640, lat: 2 })); assert(!Z.ban(B, zk, { at: 'x', s: 640, lat: 2 }));
+Z.lk(A, zk); assert(!Z.g.lock); const zv = cleanView(JSON.parse(JSON.stringify(Z.view(B)))); assert(zv.ult && !zv.lock && zv.bans.length === 1); Z.lk(B, zk); assert(Z.g.lock); assert(!Z.ban(B, zk, { at: 41, s: 640, lat: 2 }), '締め切り後'); assert.strictEqual(cleanView({ ...Z.view(B), bans: [{}] }), null);
+{ const r = K.makeRace(77, 1), res = K.ultimate(r, K.runRace(r), zv.bans, [2, 3]); Z.g.seats.forEach(s => { const z = K.settle(s.bets, res); assert.strictEqual(s.next, s.start - z.stake + z.back); }); }
 console.log('OK: 部屋の進行');

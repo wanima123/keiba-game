@@ -5,15 +5,18 @@
   const snd = window.KeibaSound, vo = window.KeibaVoice, mb = '<button class="mb" aria-label="メニュー"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>';
   addEventListener('click', e => { if (e.target.closest('.mb')) menuOpen(); });
   const HEAT = ['シブい', 'これから', 'アツい', '激アツ'];
-  const fresh = () => ({ v: 1, phase: 'lobby', n: 5, idx: 0, seed: 0, players: [], cart: [], draft: [], placed: [], rec: null, career: { m: 0, w: 0, races: 0, hit: 0, stake: 0, back: 0, best: 0 }, hist: [] });
+  const fresh = () => ({ v: 1, phase: 'lobby', n: 5, idx: 0, seed: 0, players: [], cart: [], draft: [], placed: [], rec: null, career: { m: 0, w: 0, races: 0, hit: 0, stake: 0, back: 0, best: 0 }, careerU: null, ult: false, bans: [], hist: [] });
   let S = fresh(), nav = ['menu'], cur = {}, race = null, res = null, cpu = [], gl = null, NET = null, netErr = '', pre = '';
 
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function restore(hot) { let d = hot && hot.v ? hot : null; if (!d) try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { } if (d && d.v === 1) S = { ...fresh(), ...d }; }
   function setup() { // 対戦の seed とレース番号だけから、レースとCPUの買い目を作り直せる。みんなで遊ぶときの他の人の買い目は S.bets
-    race = K.makeRace(S.seed, S.idx + 1); res = K.runRace(race); vo.prep(race);
+    race = K.makeRace(S.seed, S.idx + 1); calc(); vo.prep(race);
     cpu = S.online ? S.players.map((p, i) => (S.bets || [])[i] || []) : S.players.map((p, i) => i ? (p.start >= 100 ? K.cpuBets(race, p.kind, p.start, S.n - S.idx, i) : []) : []);
   }
+  /* アルティメットモードでは、投げられたバナナ(S.bans)が増えるたびに結果を計算し直す */
+  function calc() { const b = K.runRace(race); res = S.ult ? K.ultimate(race, b, S.bans || [], S.players.flatMap((p, i) => p.kind ? [p.seat ?? i] : [])) : b; }
+  const myW = () => S.online ? me().seat : 0; let RV = null; // RV=表示中のレース画面。結果が変わったことを伝える
   const me = () => S.players[0], left = () => me().bal - K.stake(S.cart);
   const sq = (n, f, c) => `<span class="w8 ${c}" style="background:${WAKU[f - 1]};color:${WAKU_INK[f - 1]}">${n}</span>`;
   const w8 = (n, c = '', tot) => sq(n, K.frame(n, tot), c); // 馬番。色はその馬の枠の色
@@ -36,13 +39,13 @@
   }
   function lobby() {
     if (nav[0] === 'solo') solo(); else if (nav[0] === 'multi') multi(); else {
-      app.innerHTML = hero(`<div class="modes">${S.held ? `<button id="cont"><b>続きから</b>第${S.held.idx + 1}戦／全${S.held.n}戦・所持金 ${yen(S.held.players[0].bal)}</button>` : ''}<button id="solo"><b>ひとりで遊ぶ</b>CPU 3人と対戦</button><button id="multi"><b>みんなで遊ぶ</b>合言葉で集まって、最大4人</button></div>${S.career.races ? '<button class="sec" id="rec">これまでの成績</button>' : ''}`);
+      app.innerHTML = hero(`<div class="modes">${S.held ? `<button id="cont"><b>続きから</b>第${S.held.idx + 1}戦／全${S.held.n}戦・所持金 ${yen(S.held.players[0].bal)}</button>` : ''}<button id="solo"><b>ひとりで遊ぶ</b>CPU 3人と対戦</button><button id="multi"><b>みんなで遊ぶ</b>合言葉で集まって、最大4人</button></div>${S.career.races || S.careerU ? '<button class="sec" id="rec">これまでの成績</button>' : ''}`);
       if ($('#cont')) $('#cont').onclick = resume; $('#solo').onclick = () => goto('solo'); $('#multi').onclick = () => { netErr = ''; goto('multi'); }; if ($('#rec')) $('#rec').onclick = () => goto('career');
     }
     demo();
   }
   /* 途中の対戦は S.held にまるごと取っておき、最初の画面の「続きから」で戻る */
-  const KEEP = ['phase', 'n', 'idx', 'seed', 'players', 'cart', 'draft', 'placed', 'rec', 'receipt', 'rc', 'kn', 'ev'];
+  const KEEP = ['phase', 'n', 'idx', 'seed', 'players', 'cart', 'draft', 'placed', 'rec', 'receipt', 'rc', 'kn', 'ev', 'ult', 'bans'];
   function goHome() { if (S.phase !== 'final') { S.held = {}; for (const k of KEEP) S.held[k] = S[k]; } S.phase = 'lobby'; save(); HOME(); }
   function resume() { const h = S.held; S.held = null; S.online = null; S.key = ''; Object.assign(S, h); setup(); nav = ['menu']; cur = {}; save(); draw(); }
   /* 右上のメニュー。ひとりで遊ぶときは、開いている間レースを止める */
@@ -62,14 +65,15 @@
     d.onclick = e => { if (e.target === d) close(); }; paint(); document.body.append(d); $('#mx', d).focus();
   }
   const segN = () => `<b>レース数</b><div class="seg" id="ns">${[3, 5, 8, 12].map(n => `<button data-n="${n}" aria-pressed="${n === S.n}">${n}</button>`).join('')}</div>`;
+  const segU = () => `<b>モード</b><div class="seg m2" id="us">${['通常', 'アルティメット'].map((t, i) => `<button data-u4="${i}" aria-pressed="${!!i === !!S.ult}">${t}</button>`).join('')}</div>${S.ult ? '<p class="fine ud">何が起こるか分からない競馬です。狼が最下位の馬を狙い、1レースに1回バナナを投げられ、ごくまれに地震も起きます。</p>' : ''}`;
   function solo() {
     app.innerHTML = hero(`<div class="seats"><div><b>あなた</b>自分の目と勘で勝負</div>${K.CPUS.map(c => `<div><b>${c.name}</b>${c.note}</div>`).join('')}</div>
-      ${segN()}<button class="go" id="start"></button>${S.held ? '<p class="fine">新しく始めると、途中の対戦は消えます。</p>' : ''}<button class="sec" id="home">戻る</button>`);
+      ${segU()}${segN()}<button class="go" id="start"></button>${S.held ? '<p class="fine">新しく始めると、途中の対戦は消えます。</p>' : ''}<button class="sec" id="home">戻る</button>`);
     const lab = () => $('#start').textContent = `${yen(S.n * 10000)}でゲーム開始`; lab();
-    $('#ns').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.n = +b.dataset.n; $$('#ns button').forEach(x => x.setAttribute('aria-pressed', x === b)); lab(); save(); };
+    $$('[data-u4]').forEach(b => b.onclick = () => { S.ult = b.dataset.u4 === '1'; save(); draw(); }); $('#ns').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.n = +b.dataset.n; $$('#ns button').forEach(x => x.setAttribute('aria-pressed', x === b)); lab(); save(); };
     $('#home').onclick = HOME; $('#start').onclick = () => { S.held = null; S.online = null; S.key = ''; S.seed = Math.floor(Math.random() * 1e9); S.idx = 0; S.rc = 0; S.kn = 0; const m = S.n * 10000; S.players = [{ name: 'あなた', ch: S.ch || 0 }, ...K.CPUS.map(c => ({ name: c.name, kind: c.kind, ch: 5 }))].map(p => ({ ...p, bal: m, start: m })); begin(); };
   }
-  function begin() { S.phase = 'bet'; S.cart = []; S.draft = []; S.placed = []; S.rec = null; S.players.forEach(p => p.start = p.bal); S.ev = K.VER; setup(); nav = ['menu']; cur = {}; save(); draw(); }
+  function begin() { S.phase = 'bet'; S.cart = []; S.draft = []; S.placed = []; S.rec = null; S.bans = []; S.lock = false; S.lk = ''; S.players.forEach(p => p.start = p.bal); S.ev = K.VER; setup(); nav = ['menu']; cur = {}; save(); draw(); }
 
   /* ---------- パドックの小窓 ---------- */
   const pip = (() => {
@@ -219,7 +223,7 @@
     menu() {
       const broke = me().bal < 100 && !S.placed.length, done = S.placed.length > 0, wait = S.cart.length || S.draft.length;
       scr('ゲーム内投票', '', `<div class="ic">${icon('money', 'yen', '入出金メニュー', 'c1')}<button class="padbtn c4" aria-pressed="${pip.on}"><i><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 11h34v26H7zM25 24h12v9H25z"/></svg></i>パドック</button><span></span><span></span>${broke ? '' : icon('place:n', 'card', '通常投票', 'c2') + icon('place:o', 'odds', 'オッズ投票', 'c2')}${icon('refer', 'doc', '照会メニュー', 'c3')}${icon('info', 'horse', '情報メニュー', 'c3')}</div>
-        <div class="cr"><span>次のレース</span><span>第${S.idx + 1}戦／全${S.n}戦</span></div><div class="nx"><p><b>${race.venue.name} ${S.idx + 1}R</b><br>${cond()}</p><p class="num">締切 ${post(S.idx)}<br>いま${ranked().find(p => p.i === 0).r}位</p></div>
+        <div class="cr"><span>次のレース${S.ult ? '（アルティメット）' : ''}</span><span>第${S.idx + 1}戦／全${S.n}戦</span></div><div class="nx"><p><b>${race.venue.name} ${S.idx + 1}R</b><br>${cond()}</p><p class="num">締切 ${post(S.idx)}<br>いま${ranked().find(p => p.i === 0).r}位</p></div>
         ${broke ? '<p class="tip">所持金が尽きたので、このレースは観戦です。</p>' : ''}
         ${wait ? `<div class="pb">${S.cart.length ? G(`投票一覧（${S.cart.length}件・未投票）`, 'c', 'g2') : ''}${S.draft.length ? G(`オッズ投票の金額入力（${S.draft.length}件）`, 'd', 'g2') : ''}</div>` : ''}
         <div class="pb">${G(S.online ? (done || broke ? '投票を終えて待つ' : '買わずに待つ') : done || broke ? 'レース開始' : '買わずにレースを見る', 'run', done || broke ? 'g3' : 'g2')}</div>${done ? vlist(S.placed, false, '購入金額') : ''}${S.online ? `<div class="cr"><span>みんなの状況</span><span>合言葉 ${S.online.code}</span></div><div id="who">${who()}</div><div class="pb">${G('部屋を出る', 'out', 'g2')}</div>` : ''}`, { back: '' });
@@ -334,7 +338,8 @@
     money() { scr('入出金メニュー', '', `<div class="sum"><span>購入限度額（所持金）</span><b class="num">${yen(me().bal)}</b></div><p class="tip">対戦中の入金はありません。所持金が尽きると、残りのレースは観戦になります。</p><div class="cr"><span>順位</span></div><div class="in">${ranks(p => (K.CPUS.find(c => c.kind === p.kind) || { note: p.i ? 'プレイヤー' : 'あなた' }).note)}</div>`); }
   };
   function record() {
-    const c = S.career; return `<h2>通算成績</h2><div class="grid2"><div>対戦<b>${c.m}回・優勝${c.w}回</b></div><div>的中率（買ったレース）<b>${c.races ? Math.round(c.hit / c.races * 100) : 0}%</b></div><div>回収率<b>${c.stake ? Math.round(c.back / c.stake * 100) : 0}%</b></div><div>最高払い戻し<b>${yen(c.best)}</b></div></div>
+    const tab = (c, t) => `<h2>${t}</h2><div class="grid2"><div>対戦<b>${c.m}回・優勝${c.w}回</b></div><div>的中率（買ったレース）<b>${c.races ? Math.round(c.hit / c.races * 100) : 0}%</b></div><div>回収率<b>${c.stake ? Math.round(c.back / c.stake * 100) : 0}%</b></div><div>最高払い戻し<b>${yen(c.best)}</b></div></div>`;
+    return `${tab(S.career, '通算成績')}${S.careerU ? tab(S.careerU, 'アルティメットの成績') : ''}
     <h2>レース履歴</h2>${S.hist.length ? `<table><tr><th>レース</th><th>1–2–3着</th><th class="r">収支</th></tr>${S.hist.map(h => `<tr><td>${h.r}<br><small>${h.c}</small></td><td>${h.o.map(n => w8(n, 's', h.f || 8)).join(' ')}</td><td class="r" style="font-weight:900;color:${h.d > 0 ? 'var(--red)' : 'inherit'}">${h.s ? (h.d > 0 ? '+' : '') + h.d.toLocaleString() : '見送り'}</td></tr>`).join('')}</table>` : '<p>まだレースがありません。</p>'}`;
   }
 
@@ -351,15 +356,17 @@
   function who() { const race = NET && NET.st && NET.st.phase === 'race'; return S.players.map((p, i) => { const s = seatOf(p), t = p.kind ? ['CPU', 'ok'] : !s ? ['確認中', ''] : s.left ? ['退出', 'ng'] : !s.on ? ['接続が切れています', 'ng'] : s.ready ? ['準備OK', 'ok'] : [race ? '観戦中' : '投票中', '']; return `<div class="ws">${charaArt(p.ch ?? (p.kind ? 5 : 0))}<b>${p.name}${i ? '' : '（あなた）'}</b><span class="${t[1]}">${t[0]}</span></div>`; }).join(''); }
   function bindOut() { const b = $('#out'); if (b) b.onclick = () => { if (!b.dataset.y) { b.dataset.y = 1; b.textContent = S.online.host ? '本当に出る（全員の対戦が終わります）' : '本当に出る（この対戦には戻れません）'; b.className = 'bt g4'; } else leave(); }; }
   function ready() { if (!S.online) return startRace(); S.rdy = 'bet' + S.key; save(); tellBets(); nav = ['menu', 'wait']; draw(); tell({ t: 'ready', key: S.key, ph: 'bet', v: 1 }); }
+  const tellLk = () => { if (!S.online || S.lk === S.key) return; S.lk = S.key; save(); tell({ t: 'lk', key: S.key }); }; // もうバナナを投げない、と伝える
   function resend() { // つなぎ直したときに、自分の馬券と準備の状態を送り直す
+    if (S.ult && S.phase === 'race') { const b = (S.bans || []).find(x => x.w === myW()); if (b) tell({ t: 'ban', key: S.key, b }); if (S.lk === S.key) tell({ t: 'lk', key: S.key }); }
     tellBets(); if (S.rdy === 'bet' + S.key) tell({ t: 'ready', key: S.key, ph: 'bet', v: 1 }); if (S.rdy === 'race' + S.key) tell({ t: 'ready', key: S.key, ph: 'race', v: 1 });
   }
   function leave(why) { if (NET) { NET.link.close(why ? null : { t: NET.room ? 'end' : 'bye' }); NET = null; } try { localStorage.removeItem(RKEY); } catch (e) { } bar(''); S.online = null; S.key = S.rdy = ''; S.bets = null; S.phase = 'lobby'; netErr = why ? MSG[why] || MSG.lost : ''; save(); goto(why ? 'multi' : 'home'); }
 
   function cast() { if (!NET || !NET.room) return; try { localStorage.setItem(RKEY, JSON.stringify(NET.room.g)); } catch (e) { } for (const s of NET.room.humans()) if (s.cid !== S.online.cid) NET.link.to(s.cid, NET.room.view(s.cid)); applyNet(NET.room.view(S.online.cid)); }
-  function hostGot(from, m) { const R = NET.room; if (m.t === 'bets') { if (!R.bets(from, m.key, m.bets)) return; } else if (m.t === 'ready') R.ready(from, m.key, m.ph, m.v); else if (m.t === 'bye') R.leave(from); else if (m.t !== 'again') return; cast(); }
+  function hostGot(from, m) { const R = NET.room; if (m.t === 'bets') { if (!R.bets(from, m.key, m.bets)) return; } else if (m.t === 'ready') R.ready(from, m.key, m.ph, m.v); else if (m.t === 'ban') { if (!R.ban(from, m.key, m.b)) return; } else if (m.t === 'lk') R.lk(from, m.key); else if (m.t === 'bye') R.leave(from); else if (m.t !== 'again') return; cast(); }
   function host(again) {
-    const R = new KeibaRoom.Room(again); R.hello(S.online.cid, S.online.name, S.online.ch); if (!again) R.setup(S.n, true, S.limit || 180); S.online.name = R.seat(S.online.cid).name;
+    const R = new KeibaRoom.Room(again); R.hello(S.online.cid, S.online.name, S.online.ch); if (!again) R.setup(S.n, true, S.limit || 180, S.ult); S.online.name = R.seat(S.online.cid).name;
     NET = { room: R, st: null, up: false }; NET.link = new KeibaNet.Host({ code: S.online.code, onHello: (c, n, h) => R.hello(c, n, h), onMsg: hostGot, onGone: c => { R.offline(c, Date.now()); cast(); }, onStatus: (s, d) => { if (s === 'open') { NET.up = true; S.online.code = d; bar(''); save(); cast(); } else if (s === 'error') { if (R.humans().length < 2 || R.g.phase === 'room') leave(d); else bar(MSG[d]); } } });
     const link = NET.link, tm = setInterval(() => { if (!NET || NET.link !== link) return clearInterval(tm); if (R.check()) cast(); }, 500); if (again) cast();
   }
@@ -368,7 +375,7 @@
   }
   function enter(st) { // 新しいレースの投票へ。S.players は「自分が先頭」に並べ替えて持つ
     const o = [st.you, ...st.seats.map((_, i) => i).filter(i => i !== st.you)]; if (st.idx === 0) { S.rc = 0; S.kn = 0; }
-    S.players = o.map(i => ({ seat: i, name: st.seats[i].name, ch: st.seats[i].ch, kind: st.seats[i].kind, bal: st.seats[i].start, start: st.seats[i].start })); S.n = st.n; S.seed = st.seed; S.idx = st.idx; S.key = st.gid + ':' + st.idx; S.rdy = ''; S.bets = null; begin();
+    S.players = o.map(i => ({ seat: i, name: st.seats[i].name, ch: st.seats[i].ch, kind: st.seats[i].kind, bal: st.seats[i].start, start: st.seats[i].start })); S.n = st.n; S.ult = st.ult; S.seed = st.seed; S.idx = st.idx; S.key = st.gid + ':' + st.idx; S.rdy = ''; S.bets = null; begin();
   }
   /* 届いた状態に、自分の画面を合わせる。何度届いても同じ結果になる */
   function applyNet(st) {
@@ -376,7 +383,9 @@
     if (st.phase === 'room') { if (S.key && S.idx + 1 >= S.n && ['race', 'result', 'final'].includes(S.phase)) return netFoot(); S.phase = 'room'; S.key = ''; save(); return draw(); }
     if (S.fin === st.gid) return S.phase === 'room' ? draw() : undefined; // この対戦はもう見終わって、部屋で待っている
     if (S.key !== st.gid + ':' + st.idx) { if (S.phase === 'race' && S.key) finish(); enter(st); }
-    if (st.phase === 'race') { if (S.phase !== 'bet') return netFoot(); S.bets = S.players.map(p => st.seats[p.seat].bets); S.placed = S.bets[0]; me().bal = me().start - K.stake(S.placed); S.rdy = ''; setup(); return startRace(); } // 馬券はホストの記録を正とする
+    if (st.phase === 'race') {
+      if (S.phase === 'race' && S.ult) { const w = myW(), mine = (S.bans || []).find(b => b.w === w), l = st.lock || !mine || st.bans.some(b => b.w === w) ? st.bans : [...st.bans, mine]; S.lock = st.lock; const was = JSON.stringify(S.bans); S.bans = l; if (JSON.stringify(l) !== was) { calc(); RV?.sync(); } save(); if (st.lock) RV?.lock(); return; } // ほかの人のバナナが届いた
+      if (S.phase !== 'bet') return netFoot(); S.bans = st.bans; S.lock = st.lock; S.bets = S.players.map(p => st.seats[p.seat].bets); S.placed = S.bets[0]; me().bal = me().start - K.stake(S.placed); S.rdy = ''; setup(); return startRace(); } // 馬券はホストの記録を正とする
     if (S.phase !== 'bet') return; const w = nav[nav.length - 1] === 'wait';
     if (st.seats[st.you].ready && !w && (S.rdy || me().start < 100) && nav.length === 1) { nav = ['menu', 'wait']; return draw(); } if ($('#who')) $('#who').innerHTML = who();
   }
@@ -396,21 +405,22 @@
     $('#mk').onclick = () => go2(true); $('#jo').onclick = () => go2(false); cd.onkeydown = e => { if (e.key === 'Enter' && !$('#jo').disabled) go2(false); }; $('#home').onclick = HOME;
   }
   function room() {
+    if (NET && NET.st) S.ult = NET.st.ult;
     const st = NET && NET.st, h = S.online.host, ok = st && (!h || NET.up), hs = ok ? st.seats.filter(s => !s.kind) : [];
     app.innerHTML = `<div class="view lobby"><div class="in room">${!ok || st.phase !== 'room' ? `<div class="big"><div class="d">${ok ? 'みんなを待っています' : h ? '部屋を用意しています' : '部屋を探しています'}</div><p>${h ? '' : `合言葉 ${S.online.code}`}</p></div>` : `
       <div class="big"><p>合言葉</p><div class="d code num">${S.online.code}</div></div><button class="sec" id="share" style="margin:0 0 18px">友達に送る</button>
       <div class="seats">${[0, 1, 2, 3].map(i => hs[i] ? `<div class="hm">${charaArt(hs[i].ch)}<b>${hs[i].name}</b>${i === st.you ? 'あなた' : hs[i].on ? '参加中' : '接続が切れています'}</div>` : `<div class="em"><b>空席</b>${st.fill ? 'CPUが入ります' : '参加を待っています'}</div>`).join('')}</div>
-      ${h ? `${segN()}<label class="ck2"><input type="checkbox" id="fill" ${st.fill ? 'checked' : ''}>空席にCPUを入れる</label><div class="lm"><b>馬券を買う時間</b><label><input id="lim" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${st.limit}" aria-label="馬券を買う時間（秒）">秒</label><input id="lims" type="range" min="30" max="999" value="${st.limit}" aria-label="馬券を買う時間"></div><p class="fine" style="margin:0 0 14px">30〜999秒。時間が来ると、投票ずみの馬券だけでレースが始まります。</p><button class="go" id="st" ${hs.filter(s => s.on).length < 2 ? 'disabled' : ''}>${hs.filter(s => s.on).length < 2 ? '友達が入るのを待っています' : `${hs.filter(s => s.on).length}人で始める`}</button><p class="fine">部屋を作った人がページを閉じると、対戦が止まります。</p>` : `<p class="ntc">全${st.n}レース・元手${yen(st.n * 10000)}<br>馬券を買う時間 ${st.limit}秒<br>部屋を作った人が始めるのを待っています。</p>`}`}<button class="sec" id="lv">部屋を出る</button></div></div>`;
+      ${h ? `${segU()}${segN()}<label class="ck2"><input type="checkbox" id="fill" ${st.fill ? 'checked' : ''}>空席にCPUを入れる</label><div class="lm"><b>馬券を買う時間</b><label><input id="lim" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${st.limit}" aria-label="馬券を買う時間（秒）">秒</label><input id="lims" type="range" min="30" max="999" value="${st.limit}" aria-label="馬券を買う時間"></div><p class="fine" style="margin:0 0 14px">30〜999秒。時間が来ると、投票ずみの馬券だけでレースが始まります。</p><button class="go" id="st" ${hs.filter(s => s.on).length < 2 ? 'disabled' : ''}>${hs.filter(s => s.on).length < 2 ? '友達が入るのを待っています' : `${hs.filter(s => s.on).length}人で始める`}</button><p class="fine">部屋を作った人がページを閉じると、対戦が止まります。</p>` : `<p class="ntc">${st.ult ? 'アルティメットモード<br>' : ''}全${st.n}レース・元手${yen(st.n * 10000)}<br>馬券を買う時間 ${st.limit}秒<br>部屋を作った人が始めるのを待っています。</p>`}`}<button class="sec" id="lv">部屋を出る</button></div></div>`;
     $('#lv').onclick = () => leave(); if (!ok || st.phase !== 'room') return;
     $('#share').onclick = async () => { const url = location.href.split('#')[0] + '#room-' + S.online.code, text = `競馬ロワイヤルで対戦しよう。合言葉は ${S.online.code}`; try { if (navigator.share) return await navigator.share({ text, url }); await navigator.clipboard.writeText(text + '\n' + url); $('#share').textContent = 'コピーしました'; } catch (e) { if (e.name !== 'AbortError') $('#share').textContent = `合言葉 ${S.online.code} を伝えてください`; } };
-    if (!h) return; const set = () => { NET.room.setup(S.n, $('#fill').checked, S.limit); cast(); }; S.limit = st.limit; const lim = $('#lim'), rng = $('#lims'), sl = v => { S.n = st.n; S.limit = KeibaRoom.cleanLim(v); set(); }; rng.oninput = () => { lim.value = rng.value; }; rng.onchange = () => sl(+rng.value); lim.onfocus = () => lim.select(); lim.onchange = () => sl(num(lim) || 180); lim.onkeydown = e => { if (e.key === 'Enter') lim.blur(); }; $$('#ns button').forEach(b => { b.setAttribute('aria-pressed', +b.dataset.n === st.n); b.onclick = () => { S.n = +b.dataset.n; set(); }; }); $('#fill').onchange = () => { S.n = st.n; set(); }; $('#st').onclick = () => { NET.room.setup(st.n, $('#fill').checked, KeibaRoom.cleanLim(num(lim) || 180)); if (NET.room.start(crypto.getRandomValues(new Uint32Array(1))[0] % 1e9)) cast(); };
+    if (!h) return; $$('[data-u4]').forEach(b => b.onclick = () => { NET.room.setup(st.n, $('#fill').checked, st.limit, b.dataset.u4 === '1'); cast(); }); const set = () => { NET.room.setup(S.n, $('#fill').checked, S.limit); cast(); }; S.limit = st.limit; const lim = $('#lim'), rng = $('#lims'), sl = v => { S.n = st.n; S.limit = KeibaRoom.cleanLim(v); set(); }; rng.oninput = () => { lim.value = rng.value; }; rng.onchange = () => sl(+rng.value); lim.onfocus = () => lim.select(); lim.onchange = () => sl(num(lim) || 180); lim.onkeydown = e => { if (e.key === 'Enter') lim.blur(); }; $$('#ns button').forEach(b => { b.setAttribute('aria-pressed', +b.dataset.n === st.n); b.onclick = () => { S.n = +b.dataset.n; set(); }; }); $('#fill').onchange = () => { S.n = st.n; set(); }; $('#st').onclick = () => { NET.room.setup(st.n, $('#fill').checked, KeibaRoom.cleanLim(num(lim) || 180)); if (NET.room.start(crypto.getRandomValues(new Uint32Array(1))[0] % 1e9)) cast(); };
   }
 
   function startRace() { S.cart = []; S.draft = []; S.phase = 'race'; save(); draw(); }
   function finish() { // 精算は1レースにつき1回だけ
     if (S.rec) return; const out = S.players.map((p, i) => { const b = i ? cpu[i] : S.placed, z = K.settle(b, res); if (i) p.bal -= z.stake; p.bal += z.back; return { stake: z.stake, back: z.back }; });
-    S.rec = out; const m = out[0], c = S.career; if (m.stake) { c.races++; if (m.back) c.hit++; c.stake += m.stake; c.back += m.back; c.best = Math.max(c.best, m.back); }
-    S.hist.unshift({ r: `${race.venue.name}${S.idx + 1}R`, c: `${race.surface}${race.dist}m`, o: res.order.slice(0, 3), f: K.N, s: m.stake, d: m.back - m.stake }); S.hist.length = Math.min(60, S.hist.length);
+    S.rec = out; const m = out[0], c = S.ult ? (S.careerU = S.careerU || fresh().career) : S.career; if (m.stake) { c.races++; if (m.back) c.hit++; c.stake += m.stake; c.back += m.back; c.best = Math.max(c.best, m.back); }
+    S.hist.unshift({ r: `${race.venue.name}${S.idx + 1}R`, c: `${race.surface}${race.dist}m${S.ult ? '・アルティメット' : ''}`, o: res.order.slice(0, 3), f: K.N, s: m.stake, d: m.back - m.stake }); S.hist.length = Math.min(60, S.hist.length);
     if (S.idx + 1 >= S.n) { c.m++; if (ranked().find(p => p.i === 0).r === 1) c.w++; }
     S.phase = 'result'; save();
   }
@@ -420,13 +430,14 @@
     const ring = []; for (let i = 0; i < 90; i++) ring.push(P(gl.lap * i / 90, 8)); const run = []; for (let i = 0; i <= 60; i++) run.push(P(gl.start + Math.min(race.dist, gl.lap) * i / 60, 8));
     svg.setAttribute('viewBox', `${-W / 2} ${-H / 2} ${W} ${H}`); svg.style.aspectRatio = W / H;
     const a = gl.at(gl.fin, -12), b = gl.at(gl.fin, 28), ar = v.dir;
-    svg.innerHTML = `<polygon points="${ring.join(' ')}" fill="none" stroke="#ffffff55" stroke-width="17"/><polyline points="${run.join(' ')}" fill="none" stroke="${race.surface === '芝' ? '#9bd487' : '#d9b48a'}" stroke-width="13"/><path d="M${a.x} ${a.z}L${b.x} ${b.z}" stroke="#ff3b46" stroke-width="8"/><path d="M${-38 * ar} ${v.R - 42}h${64 * ar}m${-16 * ar} -13l${16 * ar} 13l${-16 * ar} 13" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>` + race.horses.map((h, i) => `<circle r="${mine.includes(h.no) ? 16 : 13}" fill="${WAKU[K.frame(h.no) - 1]}" stroke="${mine.includes(h.no) ? '#ff3b46' : '#10241a'}" stroke-width="${mine.includes(h.no) ? 6 : 3}"/>`).join('');
+    svg.innerHTML = `<polygon points="${ring.join(' ')}" fill="none" stroke="#ffffff55" stroke-width="17"/><polyline points="${run.join(' ')}" fill="none" stroke="${race.surface === '芝' ? '#9bd487' : '#d9b48a'}" stroke-width="13"/><path d="M${a.x} ${a.z}L${b.x} ${b.z}" stroke="#ff3b46" stroke-width="8"/><path d="M${-38 * ar} ${v.R - 42}h${64 * ar}m${-16 * ar} -13l${16 * ar} 13l${-16 * ar} 13" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>` + race.horses.map((h, i) => `<circle data-n="${i}" r="${mine.includes(h.no) ? 16 : 13}" fill="${WAKU[K.frame(h.no) - 1]}" stroke="${mine.includes(h.no) ? '#ff3b46' : '#10241a'}" stroke-width="${mine.includes(h.no) ? 6 : 3}"/>`).join('');
     const c = $$('circle', svg), ln = $('#line'); let top = -1, span = 22;
     // 隊列図: 先頭からの差(横)と、内外の位置(縦)を拡大して見せる
-    ln.innerHTML = `<path d="M3 1.5H109" stroke="#fff" stroke-width="1.5" opacity=".7"/>` + race.horses.map((h, i) => `<g><circle r="5.9" fill="${WAKU[K.frame(h.no) - 1]}" stroke="${mine.includes(h.no) ? '#ff3b46' : '#10241a'}" stroke-width="${mine.includes(h.no) ? 2 : .8}"/><text y="3.4" text-anchor="middle" font-size="${h.no > 9 ? 7.6 : 9}" font-weight="900" fill="${WAKU_INK[K.frame(h.no) - 1]}">${h.no}</text></g>`).join(''); const g = $$('g', ln);
-    return () => { const x = gl.x, lead = Math.max(...x); span += (Math.max(22, lead - Math.min(...x)) - span) * .06; g.forEach((e, i) => { const q = (lead - x[i]) / span * 92, y = 10 + Math.max(0, Math.min(1, (gl.lat[i] - 1.5) / 11)) * 18; e.setAttribute('transform', `translate(${(v.dir > 0 ? 102 - q : 10 + q).toFixed(1)} ${y.toFixed(1)})`); });
+    ln.innerHTML = `<path d="M3 1.5H109" stroke="#fff" stroke-width="1.5" opacity=".7"/>` + race.horses.map((h, i) => `<g data-n="${i}"><circle r="5.9" fill="${WAKU[K.frame(h.no) - 1]}" stroke="${mine.includes(h.no) ? '#ff3b46' : '#10241a'}" stroke-width="${mine.includes(h.no) ? 2 : .8}"/><text y="3.4" text-anchor="middle" font-size="${h.no > 9 ? 7.6 : 9}" font-weight="900" fill="${WAKU_INK[K.frame(h.no) - 1]}">${h.no}</text></g>`).join(''); const g = $$('g', ln);
+    return () => { const x = gl.x, lead = Math.max(...x); span += (Math.max(22, lead - Math.min(...x.filter((_, i) => !K.isGone(res, i, gl.t)))) - span) * .06; g.forEach((e, i) => { const q = (lead - x[i]) / span * 92, y = 10 + Math.max(0, Math.min(1, (gl.lat[i] - 1.5) / 11)) * 18; e.setAttribute('transform', `translate(${(v.dir > 0 ? 102 - q : 10 + q).toFixed(1)} ${y.toFixed(1)})`); });
       c.forEach((e, i) => { const p = gl.at(gl.start + gl.x[i], 8 + (gl.lat[i] - 6) * 1.6); e.setAttribute('cx', p.x.toFixed(1)); e.setAttribute('cy', p.z.toFixed(1)); }); const f = gl.focus >= 0 ? gl.focus : gl.rank[0]; if (f !== top) { top = f; svg.append(c[f]); ln.append(g[f]); } };
   }
+  const BAN = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M13 9l8-3 3 7c1 16 10 28 30 33l4 5-5 5C28 60 11 41 13 9z" fill="#ffd91a" stroke="#6b4a1c" stroke-width="3" stroke-linejoin="round"/><path d="M19 15c1 20 13 33 34 36" fill="none" stroke="#e0a800" stroke-width="3" stroke-linecap="round"/><path d="M13 9l8-3 2 5-9 3z" fill="#6b4a1c"/></svg>';
   function raceView() {
     const mine = [...new Set(S.placed.flatMap(horsesOf))], nm = i => race.horses[i].name;
     // みんなで遊ぶときは、ほかの人の馬券も名前を押して見られる(レースが始まってから届くもの)。sets[0] が自分
@@ -434,7 +445,7 @@
     const tabs = sets.length > 1 ? `<div class="pt4" role="group" aria-label="だれの馬券を見るか">${S.players.map((p, i) => `<button data-t4="${i}" aria-pressed="${!i}">${charaArt(p.ch ?? (p.kind ? 5 : 0))}<span><b>${i ? p.name : 'あなた'}</b><small>${sets[i].length ? 'これから' : '見送り'}</small></span></button>`).join('')}</div>` : '';
     const card = (b, i) => `<div class="bk1 k1" data-b="${i}"><div class="stub">これから</div><div class="bd"><p><b>${tname(b)}</b></p><p class="num tx">${nums(b)}</p><div class="hz ${(z => z > 8 ? 'two2 thr' : z > 3 ? 'two2' : '')(horsesOf(b).length)}">${horsesOf(b).map(n => `<button data-f="${n}" aria-label="${n}番 ${nm(n - 1)}を追う">${w8(n, 's')}<span>${nm(n - 1)}</span><small class="num"></small></button>`).join('')}</div><p class="num am1">${b.combos.length > 1 ? `${b.combos.length}組 各` : ''}${yen(b.unit)}</p></div></div>`;
     app.innerHTML = `<div id="race"><div class="order"><div class="o">${race.horses.map(h => w8(h.no, mine.includes(h.no) ? 'me' : '')).join('')}</div><div class="t"><b id="rem" class="num"></b><br><span id="clk" class="num"></span></div></div>
-      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div class="zoom">${mb}<button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button></div><div id="telop" aria-live="polite"></div></div>
+      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div id="boom" aria-hidden="true"></div>${S.ult ? `<button id="ban" aria-label="バナナを投げる" disabled>${BAN}<span>スワイプで投げる</span></button>` : ''}<div class="zoom">${mb}<button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button></div><div id="telop" aria-live="polite"></div></div>
       <div class="cams">${[['tv', '中継カメラ'], ['pack', '馬群アップ'], ['top', '俯瞰']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${k === 'tv'}">${l}</button>`).join('')}<button id="vr">リセット</button><button id="skip">結果へ</button></div>
       <div id="bets">${tabs}${sets.map((l, w) => `<div class="mine" data-w="${w}" ${w ? 'hidden' : ''}>${l.map(b => card(b, all.findIndex(a => a.b === b))).join('') || '<p class="none">このレースは馬券なし</p>'}</div>`).join('')}</div></div>`;
     const chips = $$('.order .w8'), bdg = $$('[data-b]'), stub = bdg.map(e => $('.stub', e)), hz = bdg.map(e => $$('[data-f]', e)), strips = $$('.mine'), tel = $('#telop'), say = s => { if (tel.textContent !== s) tel.textContent = s; };
@@ -449,10 +460,13 @@
     const HOT = ['w', 3, 2, 1, 0, 'l'], st4 = B.map(() => 1), tab4 = w => { const t = $(`[data-t4="${w}"]`); if (!t) return; const l = all.flatMap((a, i) => a.w === w ? [st4[i]] : []), k = HOT.find(h => l.includes(h)); t.className = 'k' + k; $('small', t).textContent = k === 'w' ? '当選' : k === 'l' ? '落選' : HEAT[k]; }; // 名前の下に、その人の一番アツい馬券の状態を出す
     // 熱い馬券ほど左へ。指で動かした直後は並べ替えない
     const setTk = (i, k, text) => { bdg[i].className = 'bk1 k' + k; st4[i] = k; tab4(all[i].w); stub[i].textContent = text; const o = { w: 0, 3: 1, 2: 2, 1: 3, 0: 4, l: 5 }[k]; if (performance.now() - touched > 3000) { bdg[i].style.order = o; if (o < 2) strips[all[i].w].scrollTo({ left: 0, top: 0, behavior: 'smooth' }); } };
-    const end = () => { gl.stop(); finish(); draw(); if (!sung && S.rec[0].stake) S.rec[0].back ? snd.win() : snd.lose(); if (S.phase === 'result') vo.read(KeibaPay(res)); }; $('#skip').onclick = () => { vo.stop(); end(); };
+    const wait = () => S.online && S.ult && !S.lock; let waiting = false; // みんなで遊ぶアルティメットは、全員が投げ終わるまで結果が決まらない
+    const end = () => { if (wait()) { waiting = true; tellLk(); say('みんなのレースを待っています…'); return; } RV = null; gl.stop(); finish(); draw(); if (!sung && S.rec[0].stake) S.rec[0].back ? snd.win() : snd.lose(); if (S.phase === 'result') vo.read(KeibaPay(res)); }; $('#skip').onclick = () => { vo.stop(); snd.hush(); if (wait()) $('#skip').disabled = true; end(); };
     const gapX = Math.min(33, ($('.order .o').clientWidth - 25) / (K.N - 1));
     let acc = 1, ended = 0, slow = null;
-    const sc = KeibaScript(race, res), speak = u => { say(u.text); vo.say(u.text, u); }; let clock = 0, ip = 0, ir = 0, fanned = false; gl.hold = sc.go;
+    let sc = KeibaScript(race, res); const speak = u => { if (waiting) return; say(u.text); vo.say(u.text, u); };
+    RV = { sync() { gl.setRes(res); sc = KeibaScript(race, res); ir = sc.run.findIndex(u => u.at > gl.t); if (ir < 0) ir = sc.run.length; }, lock() { if (waiting) end(); } };
+    const ub = S.ult ? ultUI() : null; let clock = 0, ip = 0, ir = 0, fanned = false; gl.hold = sc.go;
     gl.play(dt => {
       if (!gated && !gl.hold) { gated = true; snd.gate(); } snd.race(gl, dt, race.surface, vo.talking);
       // 出走前のセリフ → ファンファーレ → ゲート → 出走。セリフは台本どおりなので、全員同じものが流れる
@@ -462,15 +476,34 @@
       const rem = Math.max(0, race.dist - gl.lead), tt = Math.min(gl.t, res.best); $('#rem').textContent = rem > 0 ? `残り${Math.ceil(rem)}m` : 'ゴール'; $('#clk').textContent = `${Math.floor(tt / 60)}:${(tt % 60).toFixed(1).padStart(4, '0')}`;
       const lk = !!gl.slow; if (lk !== slow) { slow = lk; ctl.forEach(b => b.disabled = lk); $('#mp').style.opacity = lk ? 0 : 1; if (lk && gl.focus >= 0) gl.setFocus(-1); }
       if (acc > .35) {
-        acc = 0; const L = K.liveOrders(race, res, Math.min(gl.t, res.best));
-        B.forEach((b, i) => { if (done[i]) return; sm[i] += (K.hitProb(b, L.ord) - sm[i]) * .45; const h = K.heat(sm[i], p0[i], L.prog, K.gapNow(b, gl.x)); if (+bdg[i].dataset.h !== h) { if (h > (+bdg[i].dataset.h || 1) && own(i)) snd.hot(h); bdg[i].dataset.h = h; setTk(i, h, HEAT[h]); } });
-        const rk = []; gl.rank.forEach((x, r) => rk[x] = r + 1); B.forEach((b, i) => { if (!done[i]) hz[i].forEach(e => { const r = rk[e.dataset.f - 1]; e.lastChild.textContent = r + (hz[i].length > 3 ? '' : '番手'); e.classList.toggle('hit', r <= T[b.type].need); }); });
+        acc = 0; const gx = gl.x.map((v, i) => K.isGone(res, i, gl.t) ? -1e5 : v), L = K.liveOrders(race, res, Math.min(gl.t, res.best));
+        B.forEach((b, i) => { if (done[i]) return; sm[i] += (K.hitProb(b, L.ord) - sm[i]) * .45; const h = K.heat(sm[i], p0[i], L.prog, K.gapNow(b, gx)); if (+bdg[i].dataset.h !== h) { if (h > (+bdg[i].dataset.h || 1) && own(i)) snd.hot(h); bdg[i].dataset.h = h; setTk(i, h, HEAT[h]); } });
+        const rk = []; gl.rank.forEach((x, r) => rk[x] = r + 1); B.forEach((b, i) => { if (!done[i]) hz[i].forEach(e => { const r = rk[e.dataset.f - 1]; e.lastChild.textContent = K.isGone(res, e.dataset.f - 1, gl.t) ? '中止' : r + (hz[i].length > 3 ? '' : '番手'); e.classList.toggle('hit', r <= T[b.type].need); }); });
       }
       B.forEach((b, i) => { if (done[i] || gl.crossed.length < T[b.type].need) return; done[i] = true; const z = K.settle([b], res); setTk(i, z.back ? 'w' : 'l', z.back ? '当選' : '落選'); if (z.back && !sung && own(i)) { sung = true; snd.win(); } if (z.back) $('.am1', bdg[i]).textContent = '払戻 ' + yen(z.back);
-        hz[i].forEach(e => { const r = res.order.indexOf(+e.dataset.f) + 1; e.lastChild.textContent = r + (hz[i].length > 3 ? '' : '着'); e.classList.toggle('hit', r <= T[b.type].need); }); });
-      mapDots();
-      if (gl.crossed.length === K.N && (ended += dt) > 2.6) { const u = sc.run.slice(ir).find(x => /^1着/.test(x.text)); if (u) speak(u); end(); }
+        hz[i].forEach(e => { const r = res.order.indexOf(+e.dataset.f) + 1; e.lastChild.textContent = r > K.FIN(res) ? '中止' : r + (hz[i].length > 3 ? '' : '着'); e.classList.toggle('hit', r <= T[b.type].need); }); });
+      mapDots(); if (ub) ub();
+      if (gl.crossed.length === K.FIN(res) && (ended += dt) > 2.6) { const u = sc.run.slice(ir).find(x => /^1着/.test(x.text)); if (u) speak(u); end(); }
     });
+  }
+  /* アルティメットモードの、投げる操作と出来事の演出。戻り値は毎フレーム呼ぶ */
+  function ultUI() {
+    const b = $('#ban'), boom = $('#boom'), told = new Set(), U = K.ULT, name = w => { const p = S.players.find((x, i) => (x.seat ?? i) === w); return !p || p === me() ? 'あなた' : p.name; }; let from = null, tgt = null; gl.mineW = myW();
+    const used = () => (S.bans || []).some(x => x.w === myW()), can = () => !used() && !gl.hold && gl.t > 1.5 && race.dist - gl.lead > U.CUT + 15 && !(S.online && S.lock);
+    const toss = g => { if (!can()) return; const i = gl.rank[0], v = (K.pos(race, res, i, gl.t) - K.pos(race, res, i, gl.t - .5)) / .5, e = K.cleanBan({ w: myW(), at: gl.t + U.FLY, s: g.s + v * U.FLY, lat: g.lat }); if (!e) return; S.bans = [...(S.bans || []), e]; calc(); RV.sync(); save(); if (S.online) { tell({ t: 'ban', key: S.key, b: e }); tellLk(); } };
+    // 短いはじき方でも届くように、指の動きを1.7倍に伸ばした先を狙う。輪が落ちる場所
+    const point = v => { const r = gl.el.getBoundingClientRect(), x = from[0] + (v.clientX - from[0]) * 1.7, y = from[1] + (v.clientY - from[1]) * 1.7; return [Math.max(r.left + 6, Math.min(r.right - 6, x)), Math.max(r.top + 6, Math.min(r.bottom - 6, y))]; };
+    b.onpointerdown = v => { if (!can()) return; from = [v.clientX, v.clientY]; b.setPointerCapture(v.pointerId); b.classList.add('grab'); };
+    b.onpointermove = v => { if (!from) return; const far = Math.hypot(v.clientX - from[0], v.clientY - from[1]) > 24; b.firstChild.style.transform = `translate(${v.clientX - from[0]}px,${v.clientY - from[1]}px)`; tgt = far ? point(v) : null; };
+    b.onpointerup = b.onpointercancel = v => { if (!from) return; const p = tgt; from = tgt = null; b.classList.remove('grab'); b.firstChild.style.transform = ''; const g = p && v.type === 'pointerup' ? gl.aim(...p) : null; gl.aim(); if (g) toss(g); };
+    b.onclick = e => { if (e.detail === 0) toss({ s: gl.lead + 6, lat: gl.lat[gl.rank[0]] }); }; // キーボードや読み上げで押したときは、先頭の少し前へ投げる
+    const pop = (t, c) => { boom.textContent = t; boom.className = ''; void boom.offsetWidth; boom.className = 'go4 ' + (c || ''); };
+    const fx = { wolf: () => { pop('狼が来た！', 'dk'); snd.howl(); }, eat: () => { pop('ガブッ！', 'rd'); snd.chomp(); }, throw: e => { pop(`${name(e.w)}のバナナ！`, 'sm'); snd.toss(); }, slip: () => { pop('ツルッ！'); snd.skid(); }, quake: () => { pop('地震だ！', 'rd'); snd.quake(); if (navigator.vibrate) navigator.vibrate(600); } };
+    const chips = $$('.order .w8'), dots = $$('#map circle'), marks = $$('#line g');
+    return () => {
+      if (from && tgt) gl.aim(...tgt); const ok = can(); if (b.disabled === ok) b.disabled = !ok; b.hidden = used() || race.dist - gl.lead < U.CUT; if (S.online && race.dist - gl.lead < U.CUT) tellLk();
+      for (const e of res.sim.log) { if (e.t > gl.t) break; const k = e.k + (e.i ?? '') + '|' + (e.w ?? '') + '|' + (e.at ?? e.t); if (told.has(k)) continue; told.add(k); if (gl.t - e.t < 2.5) fx[e.k](e); if (e.k === 'eat') [chips[e.i], dots.find(c => c.dataset.n == e.i), marks.find(c => c.dataset.n == e.i)].forEach(x => x && x.classList.add('gone4')); }
+    };
   }
 
   /* ---------- 結果 ---------- */
@@ -478,7 +511,7 @@
   function result() {
     const m = S.rec[0], z = K.settle(S.placed, res), diff = m.back - m.stake, last = S.idx + 1 >= S.n, sg = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toLocaleString();
     nav = ['menu']; shell(`<div class="big ${m.back ? 'win' : ''}"><div class="d">${!m.stake ? 'レース確定' : m.back ? yen(m.back) + '払い戻し' : 'はずれ'}</div>${m.stake ? `<p>購入 ${yen(m.stake)}・収支 ${sg(diff)}円</p>` : ''}</div>
-      <table><tr><th>着</th><th></th><th>馬名</th><th class="r">タイム</th><th class="r">着差</th></tr>${res.order.map((n, k) => { const t = res.T[n - 1]; return `<tr><td><b>${k + 1}</b></td><td>${w8(n, 's')}</td><td style="font-weight:700">${race.horses[n - 1].name}<br><small>${race.horses[n - 1].pop}番人気</small></td><td class="r">${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}</td><td class="r">${k ? K.margin(t - res.T[res.order[k - 1] - 1]) : ''}</td></tr>`; }).join('')}</table>
+      <table><tr><th>着</th><th></th><th>馬名</th><th class="r">タイム</th><th class="r">着差</th></tr>${res.order.map((n, k) => { const t = res.T[n - 1]; if (k >= K.FIN(res)) return `<tr><td>－</td><td>${w8(n, 's')}</td><td style="font-weight:700">${race.horses[n - 1].name}<br><small>狼に襲われた</small></td><td class="r" colspan="2">競走中止</td></tr>`; return `<tr><td><b>${k + 1}</b></td><td>${w8(n, 's')}</td><td style="font-weight:700">${race.horses[n - 1].name}<br><small>${race.horses[n - 1].pop}番人気</small></td><td class="r">${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}</td><td class="r">${k ? K.margin(t - res.T[res.order[k - 1] - 1]) : ''}</td></tr>`; }).join('')}</table>
       ${S.placed.length ? `<h2 style="margin-top:22px">あなたの馬券</h2>${S.placed.map((b, i) => ticket(b, `<span class="ht ${z.lines[i].back ? 'hw' : 'hl'}">${z.lines[i].back ? '当選 ' + yen(z.lines[i].back) : '落選'}</span>`)).join('')}` : ''}
       ${S.online ? `<h2 style="margin-top:22px">みんなの馬券</h2>${S.players.slice(1).map((p, i) => { const l = cpu[i + 1], y = K.settle(l, res), o = S.rec[i + 1]; return `<details class="ob4"><summary>${charaArt(p.ch ?? (p.kind ? 5 : 0))}<span><b>${p.name}</b><small>${l.length ? `購入 ${yen(o.stake)}・${o.back ? '払い戻し ' + yen(o.back) : 'はずれ'}` : '見送り'}</small></span></summary>${l.map((b, n) => ticket(b, `<span class="ht ${y.lines[n].back ? 'hw' : 'hl'}">${y.lines[n].back ? '当選 ' + yen(y.lines[n].back) : '落選'}</span>`)).join('')}</details>`; }).join('')}` : ''}
       <h2 style="margin-top:22px">払い戻し（100円あたり）</h2><table>${Object.entries(T).flatMap(([k, v]) => Object.entries(res.pay[k]).map(([c, o], i) => `<tr><td>${i ? '' : v.name}</td><td>${c.split(/[->]/).map(n => chip(k, +n, 's')).join(c.includes('>') ? '→' : ' ')}</td><td class="r">${yen(o * 100)}</td></tr>`)).join('')}</table>
@@ -492,7 +525,7 @@
   }
   function draw() {
     if (S.phase !== 'lobby' && $('#sheet') && !gl.pause) { const h = S.phase; if (h !== draw.p) $('#sheet').remove(); } if (S.phase !== draw.p && $('#tip')) $('#tip').remove(); draw.p = S.phase; // 対戦が先へ進んだら、開いたままのメニューは閉じる
-    pip.sync(); if (S.phase !== 'race' && gl) { if (!gl.pad) gl.stop(); snd.endRace(); } if (S.phase !== 'race' && S.phase !== 'result') vo.stop();
+    pip.sync(); if (S.phase !== 'race') RV = null; if (S.phase !== 'race' && gl) { if (!gl.pad) gl.stop(); snd.endRace(); } if (S.phase !== 'race' && S.phase !== 'result') vo.stop();
     if (S.phase === 'room') return room();
     if (S.phase === 'lobby') return nav[0] === 'career' ? P.career() : lobby();
     if (S.phase === 'bet') { const [p, arg] = nav[nav.length - 1].split(':'); return P[p](arg); } if (S.phase === 'race') return raceView(); if (S.phase === 'result') return result(); final();

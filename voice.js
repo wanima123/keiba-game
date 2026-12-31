@@ -14,6 +14,10 @@
       if (s.crossed.length) { const w = s.crossed[0] - 1, g = this.once('goal', `${this.n(w)}、ゴールイン！`, { now: true, hot: 2, parts: [N(w, 'g')] }); if (g) return g; if (s.crossed.length < 3 || s.busy) return null; return this.result(s.crossed) || this.epilogue(s.crossed); }
       const st = this.once('start', 'スタートしました！', { now: true, hot: 1, parts: ['start'] }); if (st) return st;
       if (rem < L) { const a = this.once('straight', `さあ直線！先頭は${n(0)}！`, { now: true, hot: 1, parts: ['str', N(k[0], 'e')] }); if (a) return a; }
+      if (s.news && s.news.length && !s.slow) { // アルティメットモードの出来事は、ほかの話に割り込んで伝える
+        const e = s.news.shift(), h = { now: true, hot: 2 }; if (e.k === 'wolf') return { text: '後方から、狼が迫っている！', parts: ['wolf'], ...h }; if (e.k === 'eat') return { text: `${this.n(e.i)}、狼につかまった！`, parts: [N(e.i), 'eaten'], ...h };
+        if (e.k === 'throw') return s.busy ? null : { text: 'バナナが投げ込まれた！', parts: ['banana'], hot: 1 }; if (e.k === 'slip') return { text: `${this.n(e.i)}、バナナで滑った！`, parts: [N(e.i), 'slip'], ...h }; if (e.k === 'quake') return { text: '地震だ！全馬、落馬！', parts: ['quake'], ...h };
+      }
       this.since = k[0] === this.top ? this.since + s.dt : 0; const moved = k[0] !== this.top; this.top = k[0]; if (moved) this.pend = s.lead > 150 && this.said >= 0 && k[0] !== this.said;
       if (s.busy) return null;
       if (s.slow || rem < 80) {
@@ -28,14 +32,14 @@
       return this.filler(s, k, n, N);
     }
     filler(s, k, n, N) { // 前から順に隊列を紹介し、合間に買った馬と1番人気の位置を伝える
-      const pop = this.r.horses.findIndex(h => h.pop === 1), at = i => k.indexOf(i) + 1, far = Math.min(30, Math.round((s.x[k[0]] - s.x[k[k.length - 1]]) / 2.4));
+      const pop = this.r.horses.findIndex(h => h.pop === 1), m = k.length, at = i => k.indexOf(i) + 1, far = Math.min(30, Math.round((s.x[k[0]] - s.x[k[k.length - 1]]) / 2.4));
       for (let c = 0; c < 7; c++) switch (this.i++ % 7) {
         case 0: this.said = k[0]; return { text: `先頭は${n(0)}、2番手に${n(1)}`, parts: ['lead', N(k[0]), 'n2', N(k[1])] };
         case 1: return { text: `3番手に${n(2)}、続いて${n(3)}`, parts: ['n3', N(k[2]), 'next', N(k[3])] };
         case 2: return { text: `中団に${n(4)}、${n(5)}、${n(6)}`, parts: ['mid', N(k[4]), N(k[5]), N(k[6])] };
-        case 3: return { text: `続いて${n(7)}、${n(8)}`, parts: ['next', N(k[7]), N(k[8])] };
-        case 4: return { text: `後方に${n(9)}、${n(10)}、最後方は${n(11)}`, parts: ['back', N(k[9]), N(k[10]), 'last', N(k[11])] };
-        case 5: return { text: `1番人気の${this.n(pop)}、いま${at(pop)}番手`, parts: ['pop', N(pop), 'ima' + at(pop)] };
+        case 3: return m < 12 ? { text: `続いて${n(7)}`, parts: ['next', N(k[7])] } : { text: `続いて${n(7)}、${n(8)}`, parts: ['next', N(k[7]), N(k[8])] };
+        case 4: return { text: `後方に${n(m - 3)}、${n(m - 2)}、最後方は${n(m - 1)}`, parts: ['back', N(k[m - 3]), N(k[m - 2]), 'last', N(k[m - 1])] };
+        case 5: if (at(pop)) return { text: `1番人気の${this.n(pop)}、いま${at(pop)}番手`, parts: ['pop', N(pop), 'ima' + at(pop)] }; break;
         case 6: if (far >= 4) return { text: `先頭から最後方まで、およそ${far}馬身`, parts: ['far', 'b' + far] };
       }
       return null;
@@ -52,11 +56,11 @@
     const v = race.venue, wet = race.going !== '良', r = K.rng(race.seed * 17 + race.no * 31), n = r.int(1, 2), sky = wet && race.sky === 'day' ? 'rain' : race.sky, say = { day1: '晴れ渡る晴天の中、', day2: '雲ひとつない青空の下、', rain1: '雨上がりの空の下、', rain2: '水を含んだ馬場に、緊張が走ります。', dusk1: '夕焼けに染まる空の下、', dusk2: '沈みゆく夕日を背に、', night1: 'まばゆい照明に照らされて、', night2: '夜空にきらめく照明の中、' };
     const open = { text: `${say[sky + n]}${v.name}競馬場、第${race.no}レース。${race.surface}、${race.dist}メートル`, parts: [sky + n, 'v' + K.VENUES.indexOf(v), 'R' + race.no, (race.surface === '芝' ? 'T' : 'D') + race.dist], at: .5 }, g = r.int(1, 2), gate = { text: g === 1 ? '各馬、ゲートに収まりました' : '最後の一頭が、ゲートに入りました', parts: ['gate' + g], now: true };
     const fan = open.at + span(race, open) + .35; gate.at = fan + 3.3; const go = gate.at + span(race, gate) + .35;
-    const c = new Caster(race), run = [], k = K.playK(race, res), dt = 1 / 20; let t = 0, real = 0, until = 0, end = 0;
+    const news = res.sim ? [...res.sim.log] : [], c = new Caster(race), run = [], k = K.playK(race, res), dt = 1 / 20; const cue = []; let t = 0, real = 0, until = 0, end = 0;
     while (real < 300) {
-      const x = race.horses.map((_, i) => K.pos(race, res, i, t)), rank = x.map((_, i) => i).sort((a, b) => x[b] - x[a]), lead = x[rank[0]], crossed = res.order.filter(o => t >= res.T[o - 1]);
-      const u = c.next({ lead, x, rank, crossed, slow: race.dist - lead <= 95, busy: real < until, dt }); if (u) { run.push({ ...u, at: t }); until = real + span(race, u) + .16; }
-      if (crossed.length === K.N && (end += dt) > 6) break; real += dt; t += dt * K.playRate(race, res, k, lead, t);
+      const x = race.horses.map((_, i) => K.pos(race, res, i, t)), rank = x.map((_, i) => i).filter(i => !K.isGone(res, i, t)).sort((a, b) => x[b] - x[a]), lead = x[rank[0]], crossed = res.order.filter(o => t >= res.T[o - 1]);
+      const u = c.next({ lead, x, rank, crossed, slow: race.dist - lead <= 95, busy: real < until, dt, news: news.length && news[0].t <= t ? (cue.push(...news.splice(0, news.findIndex(e => e.t > t) < 0 ? news.length : news.findIndex(e => e.t > t))), cue) : cue }); if (u) { run.push({ ...u, at: t }); until = real + span(race, u) + .16; }
+      if (crossed.length === K.FIN(res) && (end += dt) > 6) break; real += dt; t += dt * K.playRate(race, res, k, lead, t);
     }
     return { pre: [open, gate], fan, go, run };
   }
@@ -73,7 +77,7 @@
     return [...l, { text: '以上でございます', parts: ['owari'] }].map(u => ({ ...u, hot: 3 }));
   }
   /* 読み上げが間違えやすい言葉は、声に渡すときだけかなに直す(テロップは漢字のまま)。長い言葉を先に書く */
-  const YOMI = [['最後方', 'さいこうほう'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう'], ['各馬', 'かくば'], ['一頭', 'いっとう'], ['晴天の中', '晴天のなか'], ['照明の中', '照明のなか'], ['空の下', '空のもと'], ['潮見', 'しおみ'], ['高嶺', 'たかね'], ['白樺', 'しらかば'], ['桜坂', 'さくらざか'], ['芝', 'しば'], ['払戻金', 'はらいもどしきん'], ['単勝', 'たんしょう'], ['複勝', 'ふくしょう'], ['枠連', 'わくれん'], ['馬連', 'うまれん'], ['馬単', 'うまたん'], ['3連複', 'さんれんぷく'], ['3連単', 'さんれんたん']];
+  const YOMI = [['最後方', 'さいこうほう'], ['狼', 'おおかみ'], ['落馬', 'らくば'], ['全馬', 'ぜんば'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう'], ['各馬', 'かくば'], ['一頭', 'いっとう'], ['晴天の中', '晴天のなか'], ['照明の中', '照明のなか'], ['空の下', '空のもと'], ['潮見', 'しおみ'], ['高嶺', 'たかね'], ['白樺', 'しらかば'], ['桜坂', 'さくらざか'], ['芝', 'しば'], ['払戻金', 'はらいもどしきん'], ['単勝', 'たんしょう'], ['複勝', 'ふくしょう'], ['枠連', 'わくれん'], ['馬連', 'うまれん'], ['馬単', 'うまたん'], ['3連複', 'さんれんぷく'], ['3連単', 'さんれんたん']];
   const yomi = t => YOMI.reduce((a, [k, y]) => a.split(k).join(y), t.replace(/(\d+)R/, '第$1レース'));
   if (typeof module !== 'undefined') { module.exports = { payLines, yenParts, script, span, yomi }; return; }
 

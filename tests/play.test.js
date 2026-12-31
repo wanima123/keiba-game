@@ -41,6 +41,18 @@ const assert = require('assert'), path = require('path'), { chromium } = require
     s.players.forEach((x, k) => assert.strictEqual(x.bal, before[k] - (k ? s.rec[k].stake : 0) + s.rec[k].back, '残高'));
     await p.reload(); await p.waitForSelector('#nx'); assert.deepStrictEqual((await S()).players.map(x => x.bal), s.players.map(x => x.bal), '再読み込みで二重に払わない'); await c('#nx');
   }
-  await c('#again'); await p.waitForSelector('#solo'); assert.strictEqual((await S()).career.m, 1); assert.deepStrictEqual(err, []);
+  await c('#again'); await p.waitForSelector('#solo'); assert.strictEqual((await S()).career.m, 1);
+  { // アルティメットモード: スワイプでバナナを1回だけ投げられ、ホームに戻って再開しても残る。成績は別
+    const K = require('../engine.js'); await c('#solo'); await c('[data-u4="1"]'); await c('[data-n="3"]'); await c('#start');
+    for (let i = 0; i < 3; i++) {
+      await c('[data-p="place:n"]'); await g('race:n'); await g('type'); await g('fuku'); await c('[data-h="1"]'); await c('#ok'); await p.fill('#unit', '5'); await c('#set'); await c('#e1'); await p.fill('#sum', '500'); await c('#vote'); await c('#run'); await p.waitForSelector('#ban');
+      if (i === 0) {
+        await p.waitForSelector('#ban:not(:disabled)', { timeout: 120000 }); await p.click('#ban'); assert.strictEqual((await S()).bans.length, 0, '押しただけでは投げない');
+        const r = await p.locator('#ban').boundingBox(); await p.mouse.move(r.x + 40, r.y + 30); await p.mouse.down(); await p.mouse.move(r.x + 95, r.y - 40, { steps: 4 }); await p.mouse.up(); const s = await S(); assert.strictEqual(s.bans.length, 1); await p.waitForSelector('#ban', { state: 'hidden' });
+        await c('.mb'); await c('#mhome'); await p.reload(); await c('#cont'); await p.waitForSelector('#skip'); assert.deepStrictEqual((await S()).bans, s.bans); }
+      await c('#skip'); await p.waitForSelector('#nx'); const s = await S(), r = K.makeRace(s.seed, i + 1), u = K.ultimate(r, K.runRace(r), s.bans, [1, 2, 3]); assert.deepStrictEqual(s.hist[0].o, u.order.slice(0, 3)); assert.strictEqual(s.rec[0].back, K.settle(s.placed, u).back); if (K.FIN(u) < 12) assert.match(await p.textContent('#app'), /競走中止/); await c('#nx');
+    }
+    await c('#again'); await p.waitForSelector('#solo'); const s = await S(); assert.strictEqual(s.careerU.m, 1); assert.strictEqual(s.career.m, 1); await c('#rec'); assert.match(await p.textContent('#app'), /アルティメットの成績/); await c('#back');
+  } assert.deepStrictEqual(err, []);
   await b.close(); srv.close(); console.log('OK: 通しプレイ');
 })().catch(e => { console.error(e); process.exit(1); });

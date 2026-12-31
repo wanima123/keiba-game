@@ -107,6 +107,9 @@
     return out;
   }
 
+  function payOf(race, order) {
+    const pay = {}; for (const ty in TYPES) { if (TYPES[ty].place) pay[ty] = placePay(race, ty, order.slice(0, 3)); else { const k = winners(ty, order)[0]; pay[ty] = { [k]: race.odds[ty][k] }; } } return pay;
+  }
   function runRace(race) {
     const r = rng(race.seed * 31 + race.no * 104729 + 17);
     const s = race.p.map(p => Math.log(p) - Math.log(-Math.log(clamp(r(), 1e-9, 1 - 1e-9)))); // この足し方で、着順の確率が p と一致する
@@ -114,21 +117,76 @@
     const pace = race.surface === '芝' ? 16.9 : 16.2, best = race.dist / pace + (race.dist - 1000) / 420 + (race.going === '重' ? 1.6 : race.going === '稍重' ? .7 : 0) + r.norm() * .4;
     const T = []; let t = best;
     idx.forEach((i, k) => { if (k) t += clamp((s[idx[k - 1]] - s[i]) * .17, .012, .9); T[i] = t; });
-    const order = idx.map(i => i + 1), pay = {};
-    for (const ty in TYPES) { if (TYPES[ty].place) pay[ty] = placePay(race, ty, order.slice(0, 3)); else { const k = winners(ty, order)[0]; pay[ty] = { [k]: race.odds[ty][k] }; } }
+    const order = idx.map(i => i + 1), pay = payOf(race, order);
     const off = race.horses.map(h => [9, 4, -4, -10][h.style] + r.norm() * 1.6), wob = race.horses.map(() => [r() * 6.3, r() * 6.3, .6 + r() * .9]);
     return { order, T, best, pay, off, wob };
   }
   const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   const bump = u => ss(0, .22, u) * (u < .62 ? 1 : 1 - Math.pow((u - .62) / .38, 2));
   /* 時刻 t 秒での馬 i の走行距離(m)。ゴール時刻は必ず T[i] になる */
-  function pos(race, res, i, t) {
+  function pos(race, res, i, t) { return res.sim ? at(res.sim, res.sim.X, i, t) : base(race, res, i, t); }
+  function base(race, res, i, t) {
     const T = res.T[i], D = race.dist;
     if (t <= 0) return 0;
-    if (t > T) { const v = (D - pos(race, res, i, T - .05)) / .05, x = t - T; return D + v * 9 * (1 - Math.exp(-x / 9)); }
+    if (t > T) { const v = (D - base(race, res, i, T - .05)) / .05, x = t - T; return D + v * 9 * (1 - Math.exp(-x / 9)); }
     const u = t / T, e = 1.7 / T, b = x => x - e * (1 - Math.exp(-x / e)), g = bump(u), [a1, a2, m] = res.wob[i];
     return Math.max(0, D * b(u) / b(1) + res.off[i] * g + g * m * (Math.sin(a1 + u * 11) + Math.sin(a2 + u * 19) * .6));
   }
+
+  /* ---- アルティメットモード ----
+     ふつうのレースの走りに、狼・バナナ・地震を重ねる。race と、投げられたバナナの一覧 bans だけから決まるので、
+     全員が同じ一覧を持てば全員が同じ結果になる。途中でバナナが増えたら、最初から計算し直す(それより前の場面は変わらない)。
+     仕組み: 馬ごとの時計 tau を遅らせると、その分だけ遅れて走る。0.05秒ごとに位置と内外の位置を記録する。
+     bans: { w: 投げた人の席, at: 落ちる時刻, s: 落ちる所(スタートからのm), lat: 内ラチからのm }   cpu: バナナを投げるCPUの席 */
+  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9 };
+  const at = (sim, A, i, t) => { const u = clamp(t / sim.H, 0, sim.n - 1), k = Math.min(sim.n - 2, Math.floor(u)), a = A[k * N + i]; return a + (A[(k + 1) * N + i] - a) * (u - k); };
+  function ultimate(race, b0, bans = [], cpu = []) {
+    bans = [...bans].sort((a, b) => a.at - b.at || a.w - b.w); cpu = [...cpu].sort((a, b) => a - b); // 並び順が端末で違っても同じ結果になるように
+    const r = rng(race.seed * 57 + race.no * 7907 + 3), D = race.dist, H = ULT.H, MAX = 5000, X = new Float32Array(MAX * N), L = new Float32Array(MAX * N), T = Array(N).fill(Infinity), log = [], st = Array.from({ length: N }, () => []);
+    const wolf = r() < .7, quake = r() < .05, tq = quake ? b0.best * (.22 + .4 * r()) : Infinity; let tw = wolf ? b0.best * (.32 + .4 * r()) : Infinity; if (quake && Math.abs(tw - tq) < 15) tw = tq + 15;
+    const up = race.horses.map(() => 4.2 + r() * 1.8), plan = cpu.map(w => ({ w, go: r() < .5, at: b0.best * (.2 + .5 * r()), k: r.int(0, 4), dl: (r() - .5) * 13, gap: 4 + r() * 5 })).filter(p => p.go);
+    const tau = Array(N).fill(0), rec = Array(N).fill(0), x = Array(N).fill(0), lat = race.horses.map((_, i) => 2 + i * ULT.GW), dead = Array(N).fill(false), now = Array(N).fill(null), fl = bans.map(b => ({ ...b, live: true, down: false })); let n = 0, fin = 0, gone = [], shook = false, ate = false, end = 0;
+    for (const b of bans) log.push({ k: 'throw', t: b.at - ULT.FLY, at: b.at, w: b.w, s: b.s, lat: b.lat });
+    const fall = (i, k, t, d) => { now[i] = { k, t0: t, t1: t + d }; st[i].push(now[i]); };
+    for (; n < MAX; n++) {
+      const t = n * H, order = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]), lead = x[order[0]], rem = D - lead;
+      if (n) {
+        if (t >= tq && !shook) { shook = true; if (rem > 150) { log.push({ k: 'quake', t }); order.forEach(i => { rec[i] = 0; fall(i, 'fall', t, up[i]); }); } }
+        if (t >= tw && !ate) { ate = true; if (rem > 130) { const i = order[order.length - 1]; dead[i] = true; gone.push(i); now[i] = null; st[i].push({ k: 'eat', t0: t, t1: Infinity }); log.push({ k: 'wolf', t: t - ULT.LEAD, at: t, i }, { k: 'eat', t, i }); } }
+        for (const p of plan) if (!p.done && t >= p.at) { p.done = true; if (rem < ULT.CUT) continue; const i = order[p.k], b = { w: p.w, at: t, s: x[i] + p.gap, lat: clamp(lat[i] + p.dl, 1, ULT.W - 1), live: true, down: false }; fl.push(b); log.push({ k: 'throw', t: t - ULT.FLY, at: t, w: p.w, s: b.s, lat: b.lat }); }
+        const px = [...x];
+        for (let i = 0; i < N; i++) {
+          if (dead[i]) continue; const e = now[i]; let v = 1;
+          if (e) { const u = t - e.t0, z = e.t1 - t; if (z <= 0) { now[i] = null; } else if (e.k === 'slip') v = .35; else v = Math.max(0, 1 - u / .5, 1 - z / .6); }
+          else if (rec[i] > 0) { v = 1.06; rec[i] -= .06 * H; } // 転んだ馬は少しだけ追い上げる
+          tau[i] += v * H; x[i] = Math.max(px[i], base(race, b0, i, tau[i]));
+          if (T[i] === Infinity && x[i] >= D) { T[i] = t - H + H * (D - px[i]) / Math.max(1e-6, x[i] - px[i]); fin++; }
+        }
+        for (const b of fl) { // 落ちた所のそばにいる馬か、あとから踏んだ馬が滑る
+          if (!b.live || t < b.at) continue; const first = !b.down; b.down = true; let hit = -1, best = 9;
+          for (const i of order) { if (dead[i] || now[i] || T[i] < Infinity) continue; const dl = Math.abs(lat[i] - b.lat), dx = Math.abs(x[i] - b.s); if (dl < 1.2 && (px[i] < b.s && x[i] >= b.s || first && dx < 2.2) && dx + dl < best) { best = dx + dl; hit = i; } }
+          if (hit >= 0) { b.live = false; rec[hit] = .5; fall(hit, 'slip', t, 2); log.push({ k: 'slip', t, i: hit, w: b.w, at: b.at }); }
+        }
+      }
+      const ord = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]); lanes(ord, x, lat, D, n ? H / 1.7 : 0); X.set(x, n * N); L.set(lat, n * N);
+      if (fin + gone.length === N && (end += H) > 14) { n++; break; }
+    }
+    const order = [...T.map((_, i) => i).filter(i => T[i] < Infinity).sort((a, b) => T[a] - T[b]), ...gone].map(i => i + 1);
+    return { order, T, best: T[order[0] - 1], kbest: b0.best, fin, pay: payOf(race, order), sim: { X, L, n, H, st, log: log.sort((a, b) => a.t - b.t) } };
+  }
+  /* 内外の位置。内に寄りつつ、重なる馬は外へ。直線では広がる。ord=前から順の馬 */
+  function lanes(ord, x, lat, D, dt) {
+    const lead = x[ord[0]], spread = ss(420, 200, D - lead), pack = ss(10, 160, lead), mix = (a, b, t) => a + (b - a) * t;
+    for (const i of ord) {
+      let want = mix(2 + i * ULT.GW, 1.5, pack); if (spread) want = mix(want, 2 + ((i * 5 + 3) % N) * 1.08, spread);
+      for (const j of ord) { if (j === i) break; if (Math.abs(x[j] - x[i]) < 3 && Math.abs(lat[j] - want) < 1.25) want = lat[j] + 1.3; }
+      want = Math.min(want, mix(ULT.W - 2, 15.2, spread)); const sp = 1.5 * dt; lat[i] += clamp(want - lat[i], -sp, sp); // 直線では、ゴールのカメラに近づきすぎないようにする
+    }
+  }
+  const isGone = (res, i, t) => !!res.sim && res.sim.st[i].some(e => e.k === 'eat' && t >= e.t0); // 狼に襲われた馬
+  const stateAt = (res, i, t) => res.sim ? res.sim.st[i].find(e => t >= e.t0 && t < e.t1) || null : null;
+  const FIN = res => res.fin || N; // ゴールする頭数
+  const cleanBan = b => b && Number.isInteger(b.w) && b.w >= 0 && b.w < 4 && [b.at, b.s, b.lat].every(Number.isFinite) && b.at > 0 && b.at < 400 && b.s >= 0 && b.s < 3000 ? { w: b.w, at: Math.round(b.at * 100) / 100, s: Math.round(b.s * 10) / 10, lat: Math.round(clamp(b.lat, 1, ULT.W - 1) * 10) / 10 } : null;
 
   /* 買い方 → 列の定義。各列で馬を選び、直積から有効な組だけ残す */
   function methods(type) {
@@ -192,11 +250,11 @@
     return u;
   }
   /* 再生の速さ。映像と実況の台本が同じものを使う。1200mで約50秒、2400mで約80秒。ゴール前は約0.16倍 */
-  const playK = (race, res) => Math.max(1.25, res.best * (1 - 95 / race.dist) / (race.dist * .025 + 9));
+  const playK = (race, res) => Math.max(1.25, (res.kbest || res.best) * (1 - 95 / race.dist) / (race.dist * .025 + 9));
   const playRate = (race, res, k, lead, t) => { const third = res.T[res.order[2] - 1]; return t > third + .06 ? k * (.16 + .39 * ss(0, .5, t - third - .06)) : k * (1 - .84 * ss(75, 12, race.dist - lead)); };
   /* レース中の当たりやすさ。見えている位置取りだけから出す(結果は覗かない) */
   function liveOrders(race, res, t) {
-    const x = race.horses.map((h, i) => pos(race, res, i, t)), lead = Math.max(...x), prog = clamp(lead / race.dist, 0, 1), rem = 1 - prog;
+    const x = race.horses.map((h, i) => isGone(res, i, t) ? -1e5 : pos(race, res, i, t)), lead = Math.max(...x), prog = clamp(lead / race.dist, 0, 1), rem = 1 - prog;
     const style = race.horses.map(h => [9, 4, -4, -10][h.style] * bump(prog));
     return { prog, ord: orders(softmax(x.map((v, i) => (v - lead - style[i]) / (1 + 15 * rem) + Math.log(race.q[i]) * Math.min(1, rem * 1.4)))) };
   }
@@ -251,6 +309,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);
