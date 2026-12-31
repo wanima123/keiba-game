@@ -1,5 +1,5 @@
 // 実況の検算。声の長さを見積もりながら1レース分を流し、言うべきことを言い、結果を先に漏らさないことを確かめる
-const assert = require('assert'), K = require('../engine.js'), { Caster } = require('../voice.js'), show = process.argv[2];
+const assert = require('assert'), K = require('../engine.js'), { Caster, yomi } = require('../voice.js'), show = process.argv[2];
 let leaks = 0; for (let s = 1; s <= 120; s++) {
   const r = K.makeRace(s * 7, 1), x = K.runRace(r), c = new Caster(r, s % 3 ? [2, 5] : []), k = Math.max(1.25, x.best * (1 - 95 / r.dist) / (r.dist * .025 + 9)), out = []; let t = 0, real = 0, until = 0; const third = x.T[x.order[2] - 1];
   while (t < x.T[x.order[7] - 1] + 2 && real < 200) {
@@ -11,4 +11,4 @@ let leaks = 0; for (let s = 1; s <= 120; s++) {
   const all = out.map(o => o[1]).join('\n'); for (const w of ['スタート', '直線', 'ゴールイン', '1着']) assert(all.includes(w), `${s}: ${w}がない\n${all}`); assert(out.every((o, i) => !i || o[1] !== out[i - 1][1]));
   const gaps = out.slice(1).map((o, i) => o[0] - out[i][0]); assert(Math.max(...gaps) < 9, `${s}: ${Math.max(...gaps)}秒の沈黙\n` + out.map(o => o.join(' ')).join('\n')); if (show && s == show) console.log(r.dist + 'm\n' + out.map(o => o.join('秒 ')).join('\n'));
 }
-assert.strictEqual(leaks, 0); console.log('OK: 実況');
+assert.strictEqual(yomi('後方にA、最後方はB'), 'こうほうにA、さいこうほうはB'); assert.strictEqual(leaks, 0); console.log('OK: 実況');

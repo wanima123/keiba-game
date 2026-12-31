@@ -43,7 +43,10 @@
     result(c) { return this.once('res', `1着${c[0]}番${this.n(c[0] - 1)}、2着${c[1]}番${this.n(c[1] - 1)}、3着${c[2]}番${this.n(c[2] - 1)}`, { hot: 1 }); }
     epilogue(c) { const p = this.r.horses[c[0] - 1].pop; return p === 1 ? this.once('epi', '1番人気に応えました！', { hot: 1 }) : p >= 6 ? this.once('epi', `${p}番人気の激走！波乱の決着です`, { hot: 1 }) : null; }
   }
-  if (typeof module !== 'undefined') { module.exports = { Caster }; return; }
+  /* 読み上げが間違えやすい言葉は、声に渡すときだけかなに直す(テロップは漢字のまま)。長い言葉を先に書く */
+  const YOMI = [['最後方', 'さいこうほう'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう']];
+  const yomi = t => YOMI.reduce((a, [k, y]) => a.split(k).join(y), t.replace(/(\d+)R/, '第$1レース'));
+  if (typeof module !== 'undefined') { module.exports = { Caster, yomi }; return; }
 
   const KEY = 'keiba-voice', sy = root.speechSynthesis, U = root.SpeechSynthesisUtterance; let on = true, voice = null, until = 0, cur = null, timer = 0;
   try { on = localStorage.getItem(KEY) !== '0'; } catch (e) { }
@@ -84,7 +87,7 @@
     can, get on() { return on; }, toggle() { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { } if (!on) Voice.stop(); return on; },
     get who() { return who; }, list: () => list().map(v => v.name), set(w) { who = w; try { localStorage.setItem(WHO, w); } catch (e) { } find(); },
     get busy() { return performance.now() < until; }, get talking() { return !!cur && Voice.busy; },
-    say(text, o = {}) { const hot = o.hot || 0; until = performance.now() + 450 + text.length * 135 / [1.2, 1.32, 1.42][hot]; if (!o.mute && use()) fire(text.replace(/(\d+)R/, '第$1レース'), hot, true); },
+    say(text, o = {}) { const hot = o.hot || 0; until = performance.now() + 450 + text.length * 135 / [1.2, 1.32, 1.42][hot]; if (!o.mute && use()) fire(yomi(text), hot, true); },
     /* 「声を試す」: 押した瞬間に話し、結果を done(話せたか, 声の名前, 理由) で返す */
     test(done) { Voice.stop(); plain = false; fire('さあ直線！先頭はニドネキング！', 1, true, okd => done(okd, voice && !plain ? voice.name + (low ? '・低く加工' : '') : '', info.err)); },
     stop() { clearTimeout(timer); clearTimeout(watch); cur = null; until = 0; if (can() && (sy.speaking || sy.pending)) sy.cancel(); }
