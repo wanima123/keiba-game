@@ -363,7 +363,7 @@
     const mapDots = drawMap(mine); let touched = 0; strip.onpointerdown = () => { touched = performance.now(); };
     // 熱い馬券ほど左へ。指で動かした直後は並べ替えない
     const setTk = (i, k, text) => { bdg[i].className = 'bk1 k' + k; stub[i].textContent = text; const o = { w: 0, 3: 1, 2: 2, 1: 3, 0: 4, l: 5 }[k]; if (performance.now() - touched > 3000) { bdg[i].style.order = o; if (o < 2) strip.scrollTo({ left: 0, top: 0, behavior: 'smooth' }); } };
-    const end = () => { gl.stop(); finish(); draw(); if (!sung && S.rec[0].stake) S.rec[0].back ? snd.win() : snd.lose(); }; $('#skip').onclick = () => { vo.stop(); end(); };
+    const end = () => { gl.stop(); finish(); draw(); if (!sung && S.rec[0].stake) S.rec[0].back ? snd.win() : snd.lose(); if (S.phase === 'result') vo.read(KeibaPay(res)); }; $('#skip').onclick = () => { vo.stop(); end(); };
     const gapX = Math.min(33, ($('.order .o').clientWidth - 29) / 7);
     let acc = 1, ended = 0, slow = null;
     const sc = KeibaScript(race, res), speak = u => { say(u.text); vo.say(u.text, u); }; let clock = 0, ip = 0, ir = 0, fanned = false; gl.hold = sc.go;

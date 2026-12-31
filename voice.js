@@ -43,8 +43,8 @@
     epilogue(c) { const p = this.r.horses[c[0] - 1].pop; return p === 1 ? this.once('epi', '1番人気に応えました！', { hot: 1, parts: ['epi1'] }) : p >= 6 ? this.once('epi', `${p}番人気の激走！波乱の決着です`, { hot: 1, parts: ['epi' + p] }) : null; }
   }
   /* 声の長さ(秒)。[馬の番号, 言い方] か決まり文句の並びから出す */
-  const SP = [1, 1.03, 1.06], gapOf = (p, hot) => hot || typeof p === 'string' ? .02 : .09;
-  const span = (race, u) => { let t = .03; for (const p of u.parts) { const c = IX && (typeof p === 'string' ? IX.clips.fix[p] : (IX.clips[IX.names.indexOf(race.horses[p[0]].name)] || {})[p[1]]); t += (c ? c[1] : 1.1) / SP[u.hot || 0] + gapOf(p, u.hot); } return t; };
+  const SP = [1, 1.03, 1.06, 1], gapOf = (p, hot) => hot || typeof p === 'string' ? .02 : .09;
+  const span = (race, u) => { let t = .03; for (const p of u.parts) { if (typeof p === 'number') { t += p; continue; } const c = IX && (typeof p === 'string' ? IX.clips.fix[p] : (IX.clips[IX.names.indexOf(race.horses[p[0]].name)] || {})[p[1]]); t += (c ? c[1] : 1.1) / SP[u.hot || 0] + gapOf(p, u.hot); } return t; };
   /* 1レース分の実況の台本。レースの番号だけから決まるので、みんなで遊ぶときも全員に同じセリフが同じ場面で流れる。
      pre: 出走前(pre.at は画面が出てからの秒)、fan: ファンファーレの時刻、go: 出走の時刻、run: レース中(at はレースの時計) */
   function script(race, res) {
@@ -59,10 +59,22 @@
     }
     return { pre: [open, gate], fan, go, run };
   }
+  /* 払戻金の場内アナウンス。式別・組み合わせ・100円あたりの金額を、決まった順に1つずつ読む。parts の数字は間(秒) */
+  const yenParts = n => { // 1240 → 千・二百・四十円
+    const m = Math.floor(n / 10000), out = [], push = v => { for (const [c, d] of [['s', 1000], ['h', 100], ['j', 10]]) if (Math.floor(v / d) % 10) out.push(c + Math.floor(v / d) % 10); if (v % 10) out.push('q' + v % 10); };
+    if (m) { push(m); if (n % 10000) out.push('man'); else return [...out, 'myen']; } push(n % 10000); const e = out.pop(); return [...out, e.replace(/^([shj])/, '$1y')];
+  };
+  function payLines(res) {
+    const l = [{ text: '確定いたしました。払戻金をお知らせいたします', parts: ['kaku', .3, 'oshi'] }];
+    for (const t of ['tan', 'fuku', 'waku', 'uren', 'wide', 'utan', 'fuku3', 'tan3']) Object.entries(res.pay[t]).forEach(([k, o], i) => {
+      const n = k.split(/[->]/), y = Math.round(o * 100), one = n.length === 1; l.push({ text: `${i ? '' : K.TYPES[t].name + '、'}${one ? n[0] + '番' : n.join('、')}、${y}円`, parts: [...(i ? [] : ['y' + t, .25]), ...n.map(x => (one ? 'a' : 'k') + x), .22, ...yenParts(y)] });
+    });
+    return [...l, { text: '以上でございます', parts: ['owari'] }].map(u => ({ ...u, hot: 3 }));
+  }
   /* 読み上げが間違えやすい言葉は、声に渡すときだけかなに直す(テロップは漢字のまま)。長い言葉を先に書く */
-  const YOMI = [['最後方', 'さいこうほう'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう'], ['各馬', 'かくば'], ['一頭', 'いっとう'], ['晴天の中', '晴天のなか'], ['照明の中', '照明のなか'], ['空の下', '空のもと'], ['潮見', 'しおみ'], ['高嶺', 'たかね'], ['白樺', 'しらかば'], ['桜坂', 'さくらざか'], ['芝', 'しば']];
+  const YOMI = [['最後方', 'さいこうほう'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう'], ['各馬', 'かくば'], ['一頭', 'いっとう'], ['晴天の中', '晴天のなか'], ['照明の中', '照明のなか'], ['空の下', '空のもと'], ['潮見', 'しおみ'], ['高嶺', 'たかね'], ['白樺', 'しらかば'], ['桜坂', 'さくらざか'], ['芝', 'しば'], ['払戻金', 'はらいもどしきん'], ['単勝', 'たんしょう'], ['複勝', 'ふくしょう'], ['枠連', 'わくれん'], ['馬連', 'うまれん'], ['馬単', 'うまたん'], ['3連複', 'さんれんぷく'], ['3連単', 'さんれんたん']];
   const yomi = t => YOMI.reduce((a, [k, y]) => a.split(k).join(y), t.replace(/(\d+)R/, '第$1レース'));
-  if (typeof module !== 'undefined') { module.exports = { script, span, yomi }; return; }
+  if (typeof module !== 'undefined') { module.exports = { payLines, yenParts, script, span, yomi }; return; }
 
   /* 内蔵の男性の声。voice/ の部品をつなぎ合わせて話すので、どの端末でも同じ声になる。そのレースの8頭ぶんだけ読み込む */
   const Pack = {
@@ -75,14 +87,14 @@
     trim(b, clips) { // mp3は端末によって頭が少しずれるので、実際に音が始まる所を探す
       const d = b.getChannelData(0), sr = b.sampleRate, out = {}; for (const n in clips) { const [t, len] = clips[n]; let i = Math.max(0, (t - .07) * sr | 0); const end = Math.min(d.length, (t + .1) * sr | 0); while (i < end && Math.abs(d[i]) < .012) i++; out[n] = [Math.max(0, i / sr - .008), len]; } return out;
     },
-    find(p) { const k = typeof p === 'string' ? 'fix' : this.want[p[0]], n = typeof p === 'string' ? p : p[1], o = this.buf[k]; return o && o.cut[n] ? [o.b, ...o.cut[n]] : null; },
+    find(p) { if (typeof p === 'number') return p; const k = typeof p === 'string' ? 'fix' : this.want[p[0]], n = typeof p === 'string' ? p : p[1], o = this.buf[k]; return o && o.cut[n] ? [o.b, ...o.cut[n]] : null; },
     play(parts, hot) { // 戻り値は長さ(秒)。部品が足りなければ 0
       const c = root.KeibaSound.ctx, out = root.KeibaSound.voiceOut; if (!c || c.state !== 'running' || !out) return 0; const l = parts.map(p => this.find(p)); if (l.some(x => !x)) return 0; this.stop(); let t = c.currentTime + .03; const t0 = t, sp = SP[hot];
-      l.forEach(([b, at, len], i) => { const s = c.createBufferSource(), g = c.createGain(), d = len / sp; s.buffer = b; s.playbackRate.value = sp; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .006); g.gain.setValueAtTime(1, t + d - .02); g.gain.linearRampToValueAtTime(0, t + d); s.connect(g); g.connect(out); s.start(t, at, len); this.src.push(s); t += d + gapOf(parts[i], hot); }); return t - t0;
+      l.forEach((x, i) => { if (typeof x === 'number') { t += x; return; } const [b, at, len] = x, s = c.createBufferSource(), g = c.createGain(), d = len / sp; s.buffer = b; s.playbackRate.value = sp; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .006); g.gain.setValueAtTime(1, t + d - .02); g.gain.linearRampToValueAtTime(0, t + d); s.connect(g); g.connect(out); s.start(t, at, len); this.src.push(s); t += d + gapOf(parts[i], hot); }); return t - t0;
     },
     stop() { for (const s of this.src) try { s.stop(); } catch (e) { } this.src = []; }
   };
-  const KEY = 'keiba-voice', sy = root.speechSynthesis, U = root.SpeechSynthesisUtterance; let on = true, voice = null, until = 0, talk = 0, cur = null, timer = 0;
+  const KEY = 'keiba-voice', sy = root.speechSynthesis, U = root.SpeechSynthesisUtterance; let on = true, voice = null, until = 0, talk = 0, turn = 0, cur = null, timer = 0;
   try { on = localStorage.getItem(KEY) !== '0'; } catch (e) { }
   /* 声の選び方: 'm' ゲーム内蔵の男性、'f' 端末の女性の声、'low' それを低く加工、それ以外は声の名前そのもの */
   const WHO = 'keiba-voice-who2', MALE = /Otoya|Hattori|Keita|Ichiro|Daichi|Naoki|Takumi|(^|[^a-z])male/i, ROBO = /Eddy|Reed|Rocko|Grandpa/i, ROBOF = /Flo|Grandma|Sandy|Shelley/i; let who = 'f', low = false;
@@ -100,7 +112,7 @@
   const can = () => !!(sy && U), use = () => on && can() && !own() && root.KeibaSound.on && document.visibilityState === 'visible';
   let started = false, plain = false; const info = { err: '' };
   function make(text, hot = 0) {
-    if (!voice) find(); const u = new U(text); u.lang = 'ja-JP'; if (voice && !plain) u.voice = voice; u.rate = [1.2, 1.32, 1.42][hot]; u.pitch = [1, 1.12, 1.25][hot] * (low || (plain && who === 'low') ? .55 : 1); u.volume = 1; return u;
+    if (!voice) find(); const u = new U(text); u.lang = 'ja-JP'; if (voice && !plain) u.voice = voice; u.rate = [1.2, 1.32, 1.42, 1.05][hot]; u.pitch = [1, 1.12, 1.25, 1][hot] * (low || (plain && who === 'low') ? .55 : 1); u.volume = 1; return u;
   }
   /* iPhoneは、指で触れた瞬間に一度話させないと使えない。実際に話し始めたと分かるまで、押すたびに試す */
   function unlock() { if (started || !use() || sy.speaking || cur) return; try { const u = new U(' '); u.volume = 0; u.lang = 'ja-JP'; sy.speak(u); } catch (e) { } }
@@ -121,11 +133,17 @@
     can, get on() { return on; }, toggle() { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { } if (!on) Voice.stop(); return on; },
     get who() { return who; }, list: () => list().map(v => v.name), set(w) { who = w; try { localStorage.setItem(WHO, w); } catch (e) { } find(); },
     get busy() { return performance.now() < until; }, get talking() { return (!!cur || performance.now() < talk) && Voice.busy; }, prep(race) { if (own()) Pack.prep(race.horses.map(h => h.name)); this.names = race.horses.map(h => h.name); },
-    say(text, o = {}) { const hot = o.hot || 0; until = performance.now() + 450 + text.length * 135 / [1.2, 1.32, 1.42][hot]; if (o.mute || !live()) return; if (own()) { const d = o.parts ? Pack.play(o.parts, hot) : 0; if (d) { until = performance.now() + d * 1000 + 160; talk = until; } return; } if (use() && (o.now || !cur || !sy.speaking)) fire(yomi(text), hot, true); },
+    say(text, o = {}) { const hot = o.hot || 0; until = performance.now() + 450 + text.length * 135 / [1.2, 1.32, 1.42, 1.05][hot]; if (o.mute || !live()) return; if (own()) { const d = o.parts ? Pack.play(o.parts, hot) : 0; if (d) { until = performance.now() + d * 1000 + 160; talk = until; } return; } if (use() && (o.now || !cur || !sy.speaking)) fire(yomi(text), hot, true); },
     /* 「声を試す」: 押した瞬間に話し、結果を done(話せたか, 声の名前, 理由) で返す */
     async test(done) {
       Voice.stop(); plain = false; if (own()) { await Pack.prep(this.names || ['ニドネキング']); try { await Pack.arm(); } catch (e) { Pack.err = e.message || 'decode'; } const ok = Pack.play(['str', [0, 'e']], 1); if (ok) { until = talk = performance.now() + ok * 1000; Pack.err = ''; } return done(!!ok, 'ゲーム内蔵の男性', Pack.err || root.KeibaSound.ctx?.state); } fire('さあ直線！先頭はニドネキング！', 1, true, okd => done(okd, voice && !plain ? voice.name + (low ? '・低く加工' : '') : '', info.err)); },
-    stop() { Pack.stop(); talk = 0; clearTimeout(timer); clearTimeout(watch); cur = null; until = 0; if (can() && (sy.speaking || sy.pending)) sy.cancel(); }
+    /* 場内アナウンス。いま話している声が終わるのを待ち、チャイムのあと、1文ずつ読む。Voice.stop() で止まる */
+    read(lines) {
+      const id = ++turn, alive = () => id === turn && live(), wait = (f, ms) => setTimeout(() => { if (alive()) f(); }, ms); let n = 0;
+      const next = i => { if (i >= lines.length) return; const u = lines[i], after = () => wait(() => next(i + 1), i ? 330 : 600); if (own()) { const d = Pack.play(u.parts, u.hot); if (d) { until = talk = performance.now() + d * 1000; wait(after, d * 1000); } return; } if (!use()) return; let done = false; const fin = () => { if (!done) { done = true; after(); } }; fire(yomi(u.text), u.hot, true, fin); wait(fin, 3500 + u.text.length * 420); }; // 終わりの合図が来ない端末でも先へ進む
+      const begin = () => { if (Voice.talking && n++ < 40) return wait(begin, 250); root.KeibaSound.chime(); wait(() => next(0), 1900); }; wait(begin, 1800);
+    },
+    stop() { turn++; Pack.stop(); talk = 0; clearTimeout(timer); clearTimeout(watch); cur = null; until = 0; if (can() && (sy.speaking || sy.pending)) sy.cancel(); }
   };
-  root.KeibaVoice = Voice; root.KeibaScript = script;
+  root.KeibaVoice = Voice; root.KeibaScript = script; root.KeibaPay = payLines;
 })(typeof window !== 'undefined' ? window : globalThis);

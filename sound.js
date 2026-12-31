@@ -47,6 +47,7 @@
       const v = goal ? .1 + .5 * roar : gl.slow ? .1 : .035 + .2 * clamp((620 - rem) / 480, 0, 1); to(crowd.gain, v * (talk ? .55 : 1), goal ? .08 : .3); to(muf.frequency, goal ? 6500 : gl.slow ? 420 : 3800, goal ? .05 : .25);
       if (gl.slow && !goal && rem < 60) { beat -= dt; if (beat <= 0) { beat = .82; hit(thud[0], 1.1, .55); hit(thud[2], .7, .5, .2); } } // スロー中は心臓の音
     },
+    chime() { [[659, 0], [784, .36], [988, .72], [1319, 1.08]].forEach(([f, t]) => { tone(f, t, 1.1, .11); tone(f * 2.76, t, .35, .02); }); }, // 場内アナウンスの合図
     tick() { tone(1400, 0, .06, .12, 'triangle'); },
     hush() { if (c) to(crowd.gain, 0, .1); },
     endRace() { live = false; if (c) to(crowd.gain, 0, .5); },
