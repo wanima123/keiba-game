@@ -2,8 +2,8 @@
 {
   const K = window.Keiba, T = K.TYPES, app = document.getElementById('app'), KEY = 'keiba-game-v1';
   const yen = n => Math.round(n).toLocaleString('ja-JP') + '円', $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const snd = window.KeibaSound, sndBtn = () => `<button class="snd" aria-pressed="${snd.on}" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="${snd.on ? 'M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11' : 'M15.5 9.5l5 5M20.5 9.5l-5 5'}"/></svg></button>`;
-  addEventListener('click', e => { const b = e.target.closest('.snd'); if (b) { snd.toggle(); b.outerHTML = sndBtn(); } });
+  const snd = window.KeibaSound, vo = window.KeibaVoice, sndBtn = () => `<button class="snd" aria-pressed="${snd.on}" aria-label="音"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="${snd.on ? 'M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11' : 'M15.5 9.5l5 5M20.5 9.5l-5 5'}"/></svg></button>`;
+  addEventListener('click', e => { const b = e.target.closest('.snd'); if (b) { snd.toggle(); if (!snd.on) vo.stop(); b.outerHTML = sndBtn(); } const v = e.target.closest('.voi'); if (v) v.setAttribute('aria-pressed', vo.toggle()); });
   const HEAT = ['シブい', 'これから', 'アツい', '激アツ'];
   const fresh = () => ({ v: 1, phase: 'lobby', n: 5, idx: 0, seed: 0, players: [], cart: [], draft: [], placed: [], rec: null, career: { m: 0, w: 0, races: 0, hit: 0, stake: 0, back: 0, best: 0 }, hist: [] });
   let S = fresh(), nav = ['menu'], cur = {}, race = null, res = null, cpu = [], gl = null, NET = null, netErr = '', pre = '';
@@ -327,7 +327,7 @@
   function raceView() {
     const mine = [...new Set(S.placed.flatMap(b => b.combos.flatMap(k => k.split(/[->]/).map(Number))))], nm = i => race.horses[i].name;
     app.innerHTML = `<div id="race"><div class="order"><div class="o">${race.horses.map(h => w8(h.no, mine.includes(h.no) ? 'me' : '')).join('')}</div><div class="t"><b id="rem" class="num"></b><br><span id="clk" class="num"></span></div></div>
-      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div class="zoom"><button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button>${sndBtn()}</div><div id="telop" aria-live="polite"></div></div>
+      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div class="zoom"><button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button>${sndBtn()}${vo.can() ? `<button class="voi" aria-pressed="${vo.on}" aria-label="音声の実況">実況</button>` : ''}</div><div id="telop" aria-live="polite"></div></div>
       <div class="cams">${[['tv', '中継カメラ'], ['pack', '馬群アップ'], ['top', '俯瞰']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${k === 'tv'}">${l}</button>`).join('')}<button id="vr">リセット</button><button id="skip">結果へ</button></div>
       <div id="mine">${S.placed.map((b, i) => `<div class="bk1 k1" data-b="${i}"><div class="stub">これから</div><div class="bd"><p><b>${tname(b)}</b></p><p class="num tx">${nums(b)}</p><div class="hz">${[...new Set(b.combos.flatMap(k => k.split(/[->]/).map(Number)))].sort((x, y) => x - y).map(n => `<button data-f="${n}" aria-label="${n}番 ${nm(n - 1)}を追う">${w8(n, 's')}<small class="num"></small></button>`).join('')}</div><p class="num am1">${b.combos.length > 1 ? `${b.combos.length}組 各` : ''}${yen(b.unit)}</p></div></div>`).join('') || '<p class="none">このレースは馬券なし</p>'}</div></div>`;
     const chips = $$('.order .w8'), bdg = $$('[data-b]'), stub = bdg.map(e => $('.stub', e)), hz = bdg.map(e => $$('[data-f]', e)), strip = $('#mine'), tel = $('#telop'), say = s => { if (tel.textContent !== s) tel.textContent = s; };
@@ -340,31 +340,25 @@
     const mapDots = drawMap(mine); let touched = 0; strip.onpointerdown = () => { touched = performance.now(); };
     // 熱い馬券ほど左へ。指で動かした直後は並べ替えない
     const setTk = (i, k, text) => { bdg[i].className = 'bk1 k' + k; stub[i].textContent = text; const o = { w: 0, 3: 1, 2: 2, 1: 3, 0: 4, l: 5 }[k]; if (performance.now() - touched > 3000) { bdg[i].style.order = o; if (o < 2) strip.scrollTo({ left: 0, top: 0, behavior: 'smooth' }); } };
-    const end = () => { gl.stop(); finish(); draw(); if (!sung && S.rec[0].stake) S.rec[0].back ? snd.win() : snd.lose(); }; $('#skip').onclick = end;
+    const end = () => { gl.stop(); finish(); draw(); if (!sung && S.rec[0].stake) S.rec[0].back ? snd.win() : snd.lose(); }; $('#skip').onclick = () => { vo.stop(); end(); };
     const gapX = Math.min(33, ($('.order .o').clientWidth - 29) / 7);
-    let acc = 1, ended = 0, slow = null, lastLead = -1, phase = '';
-    const line = lead => {
-      const D = race.dist, rem = D - lead, a = gl.rank, S2 = { ...race.venue, lap: gl.lap }, at = (((gl.start + lead) % S2.lap) + S2.lap) % S2.lap, A = Math.PI * S2.R;
-      if (gl.crossed.length) { const c = gl.crossed; return c.length < 3 ? `${nm(c[0] - 1)}、先頭でゴールイン！` : `1着 ${nm(c[0] - 1)}　2着 ${nm(c[1] - 1)}　3着 ${nm(c[2] - 1)}`; }
-      if (gl.t < .4) return `${race.venue.name}${S.idx + 1}R、各馬ゲートに収まりました`; if (lead < 60) return 'スタートしました！';
-      if (rem < 60) return `${nm(a[0])}か！${nm(a[1])}か！`; if (rem < 220) return `残り200！${nm(a[0])}先頭、${nm(a[1])}が迫る！`; if (rem < race.venue.L * .76) return `直線に向いた！先頭は${nm(a[0])}！`;
-      if (rem < race.venue.L * .76 + A * .5) return `4コーナーへ。${nm(a[0])}、${nm(a[1])}、外から${nm(a[3])}`; if (rem < race.venue.L * .76 + A) return `3コーナーに入って、${nm(a[0])}がペースを握ります`;
-      const q = Math.floor(lead / 130) % 3; return q === 0 ? `先頭は${nm(a[0])}、2番手に${nm(a[1])}` : q === 1 ? `中団に${nm(a[3])}、${nm(a[4])}がつけています` : `最後方は${nm(a[7])}、ここから追い込めるか`;
-    };
+    let acc = 1, ended = 0, slow = null;
+    const cast2 = new KeibaCaster(race, mine), speak = u => { if (u) { say(u.text); vo.say(u.text, u); } };
     gl.play(dt => {
-      if (!gated && !gl.hold) { gated = true; snd.gate(); } snd.race(gl, dt, race.surface);
+      if (!gated && !gl.hold) { gated = true; snd.gate(); } snd.race(gl, dt, race.surface, vo.talking);
+      speak(cast2.next({ lead: gl.lead, x: gl.x, rank: gl.rank, crossed: gl.crossed, slow: gl.slow, wait: gl.hold > 0, busy: vo.busy, dt }));
       acc += dt; gl.rank.forEach((i, r) => { const x = `translateX(${Math.round(r * gapX)}px)`; if (chips[i].dataset.x !== x) chips[i].style.transform = chips[i].dataset.x = x; });
       const rem = Math.max(0, race.dist - gl.lead), tt = Math.min(gl.t, res.best); $('#rem').textContent = rem > 0 ? `残り${Math.ceil(rem)}m` : 'ゴール'; $('#clk').textContent = `${Math.floor(tt / 60)}:${(tt % 60).toFixed(1).padStart(4, '0')}`;
       const lk = !!gl.slow; if (lk !== slow) { slow = lk; ctl.forEach(b => b.disabled = lk); $('#mp').style.opacity = lk ? 0 : 1; if (lk && gl.focus >= 0) gl.setFocus(-1); }
       if (acc > .35) {
-        acc = 0; say(line(gl.lead)); const L = K.liveOrders(race, res, Math.min(gl.t, res.best));
+        acc = 0; const L = K.liveOrders(race, res, Math.min(gl.t, res.best));
         S.placed.forEach((b, i) => { if (done[i]) return; sm[i] += (K.hitProb(b, L.ord) - sm[i]) * .45; const h = K.heat(sm[i], p0[i], L.prog); if (+bdg[i].dataset.h !== h) { if (h > (+bdg[i].dataset.h || 1)) snd.hot(h); bdg[i].dataset.h = h; setTk(i, h, HEAT[h]); } });
         const rk = []; gl.rank.forEach((x, r) => rk[x] = r + 1); S.placed.forEach((b, i) => { if (!done[i]) hz[i].forEach(e => { const r = rk[e.dataset.f - 1]; e.lastChild.textContent = r + '番手'; e.classList.toggle('in', r <= T[b.type].need); }); });
       }
       S.placed.forEach((b, i) => { if (done[i] || gl.crossed.length < T[b.type].need) return; done[i] = true; const z = K.settle([b], res); setTk(i, z.back ? 'w' : 'l', z.back ? '当選' : '落選'); if (z.back && !sung) { sung = true; snd.win(); } if (z.back) $('.am1', bdg[i]).textContent = '払戻 ' + yen(z.back);
         hz[i].forEach(e => { const r = res.order.indexOf(+e.dataset.f) + 1; e.lastChild.textContent = r + '着'; e.classList.toggle('in', r <= T[b.type].need); }); });
       mapDots();
-      if (gl.crossed.length === 8 && (ended += dt) > 2.6) end();
+      if (gl.crossed.length === 8 && (ended += dt) > 2.6) { if (!vo.talking) speak(cast2.result(res.order)); end(); }
     });
   }
 
@@ -385,7 +379,7 @@
     $$('.rankrow.me').forEach(e => { e.style.background = '#fff'; e.style.color = 'var(--turf)'; }); $('#again').onclick = () => { if (S.online) { S.phase = 'room'; S.fin = S.key.split(':')[0]; S.key = S.rdy = ''; save(); if (NET && NET.room) { NET.room.reopen(); return cast(); } return draw(); } S.phase = 'lobby'; nav = ['home']; save(); draw(); };
   }
   function draw() {
-    if (S.phase !== 'race' && gl) { gl.stop(); snd.endRace(); }
+    if (S.phase !== 'race' && gl) { gl.stop(); snd.endRace(); } if (S.phase !== 'race' && S.phase !== 'result') vo.stop();
     if (S.phase === 'room') return room();
     if (S.phase === 'lobby') return nav[0] === 'career' ? P.career() : lobby();
     if (S.phase === 'bet') { const [p, arg] = nav[nav.length - 1].split(':'); return P[p](arg); } if (S.phase === 'race') return raceView(); if (S.phase === 'result') return result(); final();

@@ -1,0 +1,71 @@
+/* 音声の実況。Caster が「いま何を言うか」を決め、Voice が端末の読み上げ機能で声にする。
+   Caster は見えている位置取りだけから話す(決まっている着順は使わない)。声が出ない端末でも、同じ文がテロップに出る。 */
+(function (root) {
+  class Caster {
+    constructor(race, mine = []) { this.r = race; this.mine = mine; this.f = {}; this.i = 0; this.m = 0; this.last = ''; this.top = -1; this.since = 0; this.w = 0; }
+    n(i) { return this.r.horses[i].name; }
+    once(k, text, o) { if (this.f[k]) return null; this.f[k] = 1; return { text, ...o }; }
+    /* s: { lead, x, rank, crossed, slow, wait, busy, dt }  戻り値: { text, now(割り込む), hot(0〜2), mute } か null */
+    next(s) { const u = this.pick(s); if (!u || (u.text === this.last && !u.now)) return null; this.last = u.text; return u; }
+    pick(s) {
+      const v = this.r.venue, D = this.r.dist, rem = D - s.lead, L = v.L * .76, A = Math.PI * v.R, k = s.rank, n = j => this.n(k[j]), f = this.f;
+      if (s.wait) return this.once('wait', `${v.name}${this.r.no}R、${this.r.surface}${D}メートル。各馬ゲートに収まりました`, { mute: true }); // ファンファーレの間は声を出さない
+      if (s.crossed.length) { const g = this.once('goal', `${this.n(s.crossed[0] - 1)}、ゴールイン！`, { now: true, hot: 2 }); if (g) return g; if (s.crossed.length < 3 || s.busy) return null; return this.result(s.crossed) || this.epilogue(s.crossed); }
+      const st = this.once('start', 'スタートしました！', { now: true, hot: 1 }); if (st) return st;
+      if (rem < L) { const a = this.once('straight', `さあ直線！先頭は${n(0)}！`, { now: true, hot: 1 }); if (a) return a; }
+      this.since = k[0] === this.top ? this.since + s.dt : 0; const moved = k[0] !== this.top; this.top = k[0]; if (moved) this.pend = s.lead > 150 && this.said >= 0 && k[0] !== this.said;
+      if (s.busy) return null;
+      if (s.slow || rem < 80) {
+        const gap = s.x[k[0]] - s.x[k[1]], i = this.w++; if (rem < 5 && i > 1) return null;
+        return [{ text: gap < 1.6 ? `${n(0)}か！${n(1)}か！` : `${n(0)}が抜け出した！`, hot: 2 }, { text: gap < 1.6 ? `${n(2)}も来ている！` : `${n(1)}が追う！届くか！`, hot: 2 }, { text: gap < .8 ? 'まったく並んだ！' : `先頭は${n(0)}！`, hot: 2 }][i] || null;
+      }
+      if (rem < L) { if (rem < 200 && rem > 105) { const a = this.once('r200', `残り200を切った！${n(1)}が追う！`, { hot: 1 }); if (a) return a; } const a = this.once('st2', `${n(2)}、${n(3)}も伸びてくる！`, { hot: 1 }); return a; }
+      if (this.pend && this.since > .6 && s.lead > 150) { this.pend = false; this.said = k[0]; return { text: `${n(0)}が先頭に変わりました`, hot: rem < 500 ? 1 : 0 }; }
+      if (rem < L + A * .5) { this.said = k[0]; const a = this.once('c4', `4コーナーへ。${n(0)}、${n(1)}、${n(2)}`, { hot: 1 }); if (a) return a; }
+      else if (rem < L + A) { this.said = k[0]; const a = this.once('c3', `3コーナーに入ります。先頭は${n(0)}`); if (a) return a; }
+      for (const d of [1600, 1000, 600]) if (D > d + 150 && rem < d && rem > d - 70) { const a = this.once('d' + d, `残り${d}メートルを切りました`); if (a) return a; }
+      return this.filler(s, k, n);
+    }
+    filler(s, k, n) { // 前から順に隊列を紹介し、合間に買った馬と1番人気の位置を伝える
+      const pop = this.r.horses.findIndex(h => h.pop === 1), at = i => k.indexOf(i) + 1, far = Math.round((s.x[k[0]] - s.x[k[7]]) / 2.4);
+      for (let c = 0; c < 8; c++) switch (this.i++ % 8) {
+        case 0: this.said = k[0]; return { text: `先頭は${n(0)}、2番手に${n(1)}` };
+        case 1: return { text: `3番手に${n(2)}、続いて${n(3)}` };
+        case 2: if (!this.mine.length) break; { const i = this.mine[this.m++ % this.mine.length] - 1; return { text: `あなたの${i + 1}番、${this.n(i)}は${at(i)}番手です` }; }
+        case 3: return { text: `中団に${n(4)}、${n(5)}` };
+        case 4: return { text: `後方に${n(6)}、最後方は${n(7)}` };
+        case 5: return { text: `1番人気の${this.n(pop)}は、いま${at(pop)}番手` };
+        case 6: if (!this.mine.length) break; { const i = this.mine[this.m++ % this.mine.length] - 1; return { text: at(i) <= 3 ? `あなたの${i + 1}番、${this.n(i)}、いい位置です` : `あなたの${i + 1}番、${this.n(i)}は${at(i)}番手。ここからです` }; }
+        case 7: if (far < 4) break; return { text: `先頭から最後方まで、およそ${far}馬身` };
+      }
+      return null;
+    }
+    result(c) { return this.once('res', `1着${c[0]}番${this.n(c[0] - 1)}、2着${c[1]}番${this.n(c[1] - 1)}、3着${c[2]}番${this.n(c[2] - 1)}`, { hot: 1 }); }
+    epilogue(c) { const p = this.r.horses[c[0] - 1].pop; return p === 1 ? this.once('epi', '1番人気に応えました！', { hot: 1 }) : p >= 6 ? this.once('epi', `${p}番人気の激走！波乱の決着です`, { hot: 1 }) : null; }
+  }
+  if (typeof module !== 'undefined') { module.exports = { Caster }; return; }
+
+  const KEY = 'keiba-voice', sy = root.speechSynthesis, U = root.SpeechSynthesisUtterance; let on = true, ready = false, voice = null, until = 0, cur = null, timer = 0;
+  try { on = localStorage.getItem(KEY) !== '0'; } catch (e) { }
+  function find() { // 日本語の声のうち、自然なものを選ぶ
+    if (!sy) return; const good = [/Otoya|Hattori|Keita/i, /O-?ren|Kyoko|Nanami|Google/i], bad = /Eddy|Flo|Grand|Reed|Rocko|Sandy|Shelley/i, pt = v => (/enhanced|premium|natural|拡張|プレミアム/i.test(v.name + v.voiceURI) ? 4 : 0) + (good[0].test(v.name) ? 3 : good[1].test(v.name) ? 2 : 0) - (bad.test(v.name) ? 5 : 0);
+    voice = sy.getVoices().filter(v => /^ja/i.test(v.lang)).sort((a, b) => pt(b) - pt(a))[0] || null;
+  }
+  if (sy) { find(); sy.addEventListener?.('voiceschanged', find); }
+  const can = () => !!(sy && U), use = () => on && can() && ready && root.KeibaSound.on && document.visibilityState === 'visible' && !(sy.getVoices().length && !voice);
+  function unlock() { if (ready || !can()) return; try { const u = new U(' '); u.volume = 0; u.lang = 'ja-JP'; sy.speak(u); ready = true; } catch (e) { } } // iPhoneは、指で触れた瞬間に一度話させないと使えない
+  addEventListener('click', unlock, { capture: true }); addEventListener('touchend', unlock, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') Voice.stop(); });
+  const Voice = {
+    can, get on() { return on; }, toggle() { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { } if (!on) Voice.stop(); return on; },
+    get busy() { return performance.now() < until; }, get talking() { return !!cur && Voice.busy; },
+    say(text, o = {}) {
+      const hot = o.hot || 0, rate = [1.2, 1.32, 1.42][hot], est = 450 + text.length * 135 / rate; until = performance.now() + est; if (o.mute || !use()) return;
+      const u = new U(text.replace(/(\d+)R/, '第$1レース')); u.lang = 'ja-JP'; if (voice) u.voice = voice; u.rate = rate; u.pitch = [1, 1.12, 1.25][hot]; u.volume = 1; const was = sy.speaking || sy.pending; clearTimeout(timer); if (was) sy.cancel(); cur = u;
+      until += est * .8; u.onend = u.onerror = () => { if (cur === u) { cur = null; until = performance.now() + 220; } }; // 終わりの合図が来ない端末でも、時間が来たら次へ進む
+      timer = setTimeout(() => { if (cur === u) sy.speak(u); }, was ? 70 : 0); // 取り消した直後だと話し始めない端末がある
+    },
+    stop() { clearTimeout(timer); cur = null; until = 0; if (can() && (sy.speaking || sy.pending)) sy.cancel(); }
+  };
+  root.KeibaVoice = Voice; root.KeibaCaster = Caster;
+})(typeof window !== 'undefined' ? window : globalThis);

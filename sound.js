@@ -40,11 +40,11 @@
     gate() { if (!ok()) return; const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = noise; b.type = 'bandpass'; b.frequency.value = 2100; b.Q.value = .8; g.gain.setValueAtTime(.6, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); s.connect(b); b.connect(g); g.connect(out); s.start(t, 1, .25); hit(thud[1], 1, 1.3); tone(330, 0, .18, .12, 'square', 190); },
     startRace() { step = []; beat = 0; roar = 0; live = true; },
     /* 毎フレーム呼ぶ。足音は実際の馬の位置から、カメラに近い4頭ぶんだけ鳴らす */
-    race(gl, dt, surface) {
+    race(gl, dt, surface, talk) {
       if (!live || !ok()) return; const rem = gl.race.dist - gl.lead, near = gl.h.map((h, i) => [h.G.position.distanceTo(gl.cam.position), i]).sort((a, b) => a[0] - b[0]);
-      near.forEach(([d, i], k) => { const p = gl.x[i] / 7.6 + i * .37, n = Math.floor(p * 2), was = step[i]; step[i] = n; if (k > 3 || was === undefined || n <= was || gl.lead < 1) return; const v = clamp(9 / (d + 5), .05, .75) * (.8 + Math.random() * .4), r = (surface === '芝' ? .92 : 1.12) * (gl.slow ? .72 : 1) * (.93 + Math.random() * .14); hit(thud[i % 4], v, r); hit(thud[(i + 1) % 4], v * .75, r * 1.08, gl.slow ? .16 : .045); });
+      near.forEach(([d, i], k) => { const p = gl.x[i] / 7.6 + i * .37, n = Math.floor(p * 2), was = step[i]; step[i] = n; if (k > 3 || was === undefined || n <= was || gl.lead < 1) return; const v = (talk ? .6 : 1) * clamp(9 / (d + 5), .05, .75) * (.8 + Math.random() * .4), r = (surface === '芝' ? .92 : 1.12) * (gl.slow ? .72 : 1) * (.93 + Math.random() * .14); hit(thud[i % 4], v, r); hit(thud[(i + 1) % 4], v * .75, r * 1.08, gl.slow ? .16 : .045); });
       const goal = gl.crossed.length > 0; if (goal && !roar) { roar = 1; api.goal(); } roar *= Math.exp(-dt / 3.5);
-      const v = goal ? .1 + .5 * roar : gl.slow ? .1 : .035 + .2 * clamp((620 - rem) / 480, 0, 1); to(crowd.gain, v, goal ? .08 : .3); to(muf.frequency, goal ? 6500 : gl.slow ? 420 : 3800, goal ? .05 : .25);
+      const v = goal ? .1 + .5 * roar : gl.slow ? .1 : .035 + .2 * clamp((620 - rem) / 480, 0, 1); to(crowd.gain, v * (talk ? .55 : 1), goal ? .08 : .3); to(muf.frequency, goal ? 6500 : gl.slow ? 420 : 3800, goal ? .05 : .25);
       if (gl.slow && !goal && rem < 60) { beat -= dt; if (beat <= 0) { beat = .82; hit(thud[0], 1.1, .55); hit(thud[2], .7, .5, .2); } } // スロー中は心臓の音
     },
     endRace() { live = false; if (c) to(crowd.gain, 0, .5); },

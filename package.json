@@ -5,7 +5,7 @@
   "description": "3D中継風の競馬シミュレーションゲーム",
   "scripts": {
     "start": "node tools/serve.js",
-    "test": "node tests/engine.test.js && node tests/room.test.js",
+    "test": "node tests/engine.test.js && node tests/room.test.js && node tests/voice.test.js",
     "test:play": "node tests/play.test.js",
     "test:online": "node tests/online.test.js"
   },
