@@ -23,7 +23,7 @@
   const NAMES = HEAD.flatMap(h => TAIL.map(t => h + t)); // 並び順は voice/ の音声の番号と対応する。変えたら音声も作り直す
   /* 騎手。power=腕前の倍率、style=得意な脚質、surf=得意な馬場 */
   const JOCKEYS = [['手綱 さばき', 1.42, 1, '芝'], ['鞍馬 乗ノ助', 1.5, 2, ''], ['駆流 はやて', 1.3, 0, '芝'], ['追川 込太郎', 1.22, 3, 'ダート'], ['差田 キレオ', 1.12, 2, '芝'], ['逃田 しのぶ', 1.1, 0, 'ダート'], ['鐙 ふみお', 1.05, 1, ''], ['馬場 よしえ', 1, 2, 'ダート'], ['蹄 鉄平', .98, 1, 'ダート'], ['牧野 のびる', .94, 3, '芝'], ['鞭谷 しなる', .9, 0, ''], ['砂川 けむり', .88, 2, 'ダート'], ['芝浦 みどり', .86, 1, '芝'], ['人参 すきお', .8, 3, ''], ['新米 たろう', .74, 0, '芝'], ['寝坊 ゆうた', .72, 2, '']].map(([name, power, style, surf], id) => ({ id, name, power, style, surf, rate: Math.round(Math.pow(power, 1.6) * 11) }));
-  const VER = 6; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
+  const VER = 7; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
   const N = 12, FR = 8, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   /* 枠番。8頭までは1枠に1頭、それより多いと大きい枠から2頭ずつ入る(12頭なら1〜4枠が1頭、5〜8枠が2頭) */
   const frame = (no, n = N) => { const one = FR * 2 - Math.max(FR, n); return no <= one ? no : one + Math.ceil((no - one) / 2); };
@@ -139,24 +139,25 @@
      仕組み: 馬ごとの時計 tau を遅らせたり速めたりすると、その分だけ走りが変わる。0.05秒ごとに位置と内外の位置を記録する。
      acts: { w: 席, at: 時刻, s, lat } = バナナ(落ちる時刻、スタートからのm、内ラチからのm)。c: 1 が付いていれば人参、c: 2 なら唐辛子
            { w: 席, at: 時刻, rip: 破る馬券の番号 }。効きめがあるか、どの馬が速くなるかは、その時に走っている馬からくじで決まる     cpu: バナナを投げるCPUの席 */
-  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.2, CAR: 1.3, CS: 2, FS: 2, FR: 13 };
+  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.2, TIRED: .8, TIRE: 45, STUCK: 1.6, CAR: 1.3, CS: 2, FS: 2, FR: 13 };
   /* プレイヤーが1レースにできる回数。kindOf でどれかを見分ける */
   const MAXACT = { ban: 2, car: 2, chi: 1, rip: 1 }, kindOf = a => a.rip !== undefined ? 'rip' : ['ban', 'car', 'chi'][a.c || 0], sameAct = (a, b) => a.w === b.w && a.at === b.at && kindOf(a) === kindOf(b);
   const at = (sim, A, i, t) => { const u = clamp(t / sim.H, 0, sim.n - 1), k = Math.min(sim.n - 2, Math.floor(u)), a = A[k * N + i]; return a + (A[(k + 1) * N + i] - a) * (u - k); };
   const OUT = { eat: '狼に襲われた', met: '隕石に巻き込まれた', pit: '穴に落ちた', gate: 'ゲートが開かなかった' }; // 競走中止になる出来事
   const ripRng = (race, a) => rng(race.seed * 7 + race.no * 613 + a.w * 97 + a.rip * 31 + Math.round(a.at * 100) * 13);
+  const pace2 = u => ULT.SWIFT + (ULT.TIRED - ULT.SWIFT) * clamp(u / ULT.TIRE, 0, 1); // 俊足の騎手の速さ(馬の何倍か)。走り出しは速く、バテて遅くなる
   function ultimate(race, b0, acts = [], cpu = []) {
     acts = [...acts].sort((a, b) => a.at - b.at || a.w - b.w || (a.rip ?? -1) - (b.rip ?? -1) || (a.c || 0) - (b.c || 0)); cpu = [...cpu].sort((a, b) => a - b); const bans = acts.filter(a => a.rip === undefined), rips = acts.filter(a => a.rip !== undefined); // 並び順が端末で違っても同じ結果になるように
     const r = rng(race.seed * 57 + race.no * 7907 + 3), D = race.dist, H = ULT.H, MAX = 5400, P = ULT.P, X = new Float32Array(MAX * N), L = new Float32Array(MAX * N), T = Array(N).fill(Infinity), log = [], st = Array.from({ length: N }, () => []), best = b0.best;
     const wolf = r() < P.wolf, quake = r() < P.quake, tq = quake ? best * (.22 + .4 * r()) : Infinity; let tw = wolf ? best * (.32 + .4 * r()) : Infinity; if (quake && Math.abs(tw - tq) < 15) tw = tq + 15;
     const met = r() < P.met, mk = 2 + (r() < .5 ? 1 : 0), mi = r.int(1, 8), pit = r() < P.pit, stuck = r() < P.gate ? r.int(0, N - 1) : -1; let tm = met ? best * (.25 + .42 * r()) : Infinity; for (const z of [tq, tw]) if (Math.abs(tm - z) < 13) tm = z + 13;
     const up = race.horses.map(() => 4.2 + r() * 1.8), run = Array.from({ length: N * 6 }, () => r()), swift = Array.from({ length: N }, () => r() < P.fast), plan = cpu.map(w => ({ w, go: r() < .5, at: best * (.2 + .5 * r()), k: r.int(0, 4), dl: (r() - .5) * 13, gap: 4 + r() * 5 })).filter(p => p.go);
-    const tau = Array(N).fill(0), rec = Array(N).fill(0), x = Array(N).fill(0), lat = race.horses.map((_, i) => 2 + i * ULT.GW), dead = Array(N).fill(false), foot = Array(N).fill(0), now = Array(N).fill(null), fl = bans.map(b => ({ ...b, live: true, down: false })), fast = rips.map(a => ({ ...a, i: -1 })), block = []; let n = 0, fin = 0, gone = [], shook = false, ate = false, fell = false, hole = false, end = 0, falls = 0;
+    const tau = Array(N).fill(0), rec = Array(N).fill(0), x = Array(N).fill(0), lat = race.horses.map((_, i) => 2 + i * ULT.GW), dead = Array(N).fill(false), foot = Array(N).fill(0), since = Array(N).fill(0), now = Array(N).fill(null), fl = bans.map(b => ({ ...b, live: true, down: false })), fast = rips.map(a => ({ ...a, i: -1 })), block = []; let n = 0, fin = 0, gone = [], shook = false, ate = false, fell = false, hole = false, end = 0, falls = 0;
     for (const b of bans) log.push({ k: 'throw', t: b.at - ULT.FLY, at: b.at, w: b.w, s: b.s, lat: b.lat, ...(b.c ? { c: b.c } : {}) });
     const eat2 = [], fires = [], CT = ULT.CS * playK(race, b0); // 人参の効きめは、見ている人の時計で2秒
     const fall = (i, k, t, d) => { now[i] = { k, t0: t, t1: t + d }; st[i].push(now[i]); }, out = (i, k, t) => { dead[i] = true; gone.push(i); now[i] = null; st[i].push({ k, t0: t, t1: Infinity }); };
-    const thrown = (i, t, d, p) => { if (!foot[i] && run[falls++ % run.length] < p) { foot[i] = swift[i] ? ULT.SWIFT : ULT.FOOT; rec[i] = 0; st[i].push({ k: 'foot', t0: t + d, t1: Infinity, fast: swift[i] }); log.push({ k: 'foot', t: t + d, i, fast: swift[i] }); } }; // 落ちた騎手が、馬に乗り直さず自分の足で走る
-    if (stuck >= 0) { out(stuck, 'gate', 0); log.push({ k: 'gate', t: 0, i: stuck }); }
+    const thrown = (i, t, d, p) => { if (!foot[i] && run[falls++ % run.length] < p) { foot[i] = swift[i] ? ULT.SWIFT : ULT.FOOT; since[i] = t + d; rec[i] = 0; st[i].push({ k: 'foot', t0: t + d, t1: Infinity, fast: swift[i] }); log.push({ k: 'foot', t: t + d, i, fast: swift[i] }); } }; // 落ちた騎手が、馬に乗り直さず自分の足で走る
+    if (stuck >= 0) { out(stuck, 'gate', ULT.STUCK); log.push({ k: 'gate', t: ULT.STUCK, i: stuck }); } // 動けないのは最初から。気づくのはスタートのあと
     for (; n < MAX; n++) {
       const t = n * H, order = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]), lead = x[order[0]], rem = D - lead;
       if (n) {
@@ -168,7 +169,7 @@
         for (const p of plan) if (!p.done && t >= p.at) { p.done = true; if (rem < ULT.CUT || p.k >= order.length) continue; const i = order[p.k], b = { w: p.w, at: t, s: x[i] + p.gap, lat: clamp(lat[i] + p.dl, 1, ULT.W - 1), live: true, down: false }; fl.push(b); log.push({ k: 'throw', t: t - ULT.FLY, at: t, w: p.w, s: b.s, lat: b.lat }); }
         const px = [...x];
         for (let i = 0; i < N; i++) {
-          if (dead[i]) continue; const e = now[i]; let v = foot[i] || 1;
+          if (dead[i]) continue; const e = now[i]; let v = foot[i] || 1; if (foot[i] === ULT.SWIFT) { v = pace2(t - since[i]); if (v < 1 && pace2(t - H - since[i]) >= 1 && T[i] === Infinity) log.push({ k: 'tired', t, i }); }
           if (e) { const u = t - e.t0, z = e.t1 - t; if (z <= 0) now[i] = null; else if (e.k === 'slip') v = .35; else if (e.k === 'bump') v = .55; else if (e.k === 'burn') v = .7; else v = Math.max(0, 1 - u / .5, 1 - z / .6); }
           else { if (rec[i] > 0) { v *= 1.06; rec[i] -= .06 * H; } for (const a of fast) if (a.i === i && t >= a.at && t < a.at + ULT.BT) v *= ULT.BOOST; for (const a of eat2) if (a.i === i && t < a.t1) v *= ULT.CAR; } // 転んだ馬は少しだけ追い上げる。馬券を破った効きめは1.1倍
           tau[i] += v * H; x[i] = Math.max(px[i], base(race, b0, i, tau[i]));
@@ -353,6 +354,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { MAXACT, kindOf, sameAct, OUT, goneBy, onFoot, isFast, torn, ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { pace2, stuckAt: res => res.sim ? res.sim.st.findIndex(l => l.some(e => e.k === 'gate')) : -1, MAXACT, kindOf, sameAct, OUT, goneBy, onFoot, isFast, torn, ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);

@@ -18,7 +18,7 @@
         const e = s.news.shift(), h = { now: true, hot: 2 }; if (e.k === 'wolf') return { text: '後方から、狼が迫っている！', ...h }; if (e.k === 'eat') return { text: `${this.n(e.i)}、狼につかまった！`, ...h };
         if (e.k === 'throw') return s.busy ? null : { text: `${['バナナ', '人参', '唐辛子'][e.c || 0]}が投げ込まれた！`, hot: 1 }; if (e.k === 'chili') return { text: `${this.n(e.i)}、唐辛子で火を吹いた！`, ...h }; if (e.k === 'carrot') return { text: `${this.n(e.i)}、人参を食べて急加速！`, ...h }; if (e.k === 'slip') return { text: `${this.n(e.i)}、バナナで滑った！`, ...h }; if (e.k === 'quake') return { text: '地震だ！全馬、落馬！', ...h };
         if (e.k === 'gate') return { text: `${this.n(e.i)}、ゲートが開かない！`, ...h }; if (e.k === 'met') return { text: '空から、隕石だ！', ...h }; if (e.k === 'boom') return { text: `${e.is.length}頭が、隕石に巻き込まれた！`, ...h };
-        if (e.k === 'foot') return { text: e.fast ? `${this.n(e.i)}の騎手、馬より速い！` : `${this.n(e.i)}の騎手、自分の足で走り出した！`, ...h }; if (e.k === 'rip' && e.ok) return { text: `${this.n(e.i)}、急加速！`, ...h }; if (e.k === 'bump' && (!this.f.bp || s.t - this.f.bp > 6)) { this.f.bp = s.t; return { text: '後ろの馬も、巻き込まれた！', ...h }; }
+        if (e.k === 'tired') return { text: `${this.n(e.i)}の騎手、バテてきた！`, hot: 1 }; if (e.k === 'foot') return { text: e.fast ? `${this.n(e.i)}の騎手、馬より速い！` : `${this.n(e.i)}の騎手、自分の足で走り出した！`, ...h }; if (e.k === 'rip' && e.ok) return { text: `${this.n(e.i)}、急加速！`, ...h }; if (e.k === 'bump' && (!this.f.bp || s.t - this.f.bp > 6)) { this.f.bp = s.t; return { text: '後ろの馬も、巻き込まれた！', ...h }; }
       }
       this.since = k[0] === this.top ? this.since + s.dt : 0; const moved = k[0] !== this.top; this.top = k[0]; if (moved) this.pend = s.lead > 150 && this.said >= 0 && k[0] !== this.said;
       if (s.busy) return null;

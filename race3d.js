@@ -177,13 +177,23 @@
       const pole = new T3.Mesh(merge([0, 1, 2, 3, 4, 5].map(i => [new T3.CylinderGeometry(.16, .16, .62, 10), i % 2 ? '#fff' : '#d5202c', [0, .31 + i * .62, 0]])), this.mat); pole.position.set(0, 0, 2.2); G.add(pole);
       G.position.set(a.x, 0, a.z - 3); sc.add(G);
     }
+    /* 発走ゲート。全部の枠に扉と馬番を付け、スタートと同時に開く(gateStep)。どの扉が開かないかは、スタートするまで見た目では分からない */
     gate() {
-      const G = this.gateG = new T3.Group(), p = []; const w = GW, n = K.N;
-      for (let i = 0; i <= n; i++) p.push([new T3.BoxGeometry(3.4, 2.5, .12), i % 2 ? '#f3f5f4' : '#1d7a48', [0, 1.25, (i - .5) * w]]);
-      p.push([new T3.BoxGeometry(3.4, .8, w * n + .2), '#1d7a48', [0, 2.9, (n - 1) / 2 * w]], [new T3.BoxGeometry(3.5, .16, w * n + .3), '#fff', [0, 3.35, (n - 1) / 2 * w]]);
-      G.add(new T3.Mesh(merge(p), this.mat));
-      const a = this.at(this.start, 2); G.position.set(a.x - a.hx * .4, 0, a.z - a.hz * .4); G.rotation.y = Math.atan2(-a.hz, a.hx); if (this.v.dir < 0) G.scale.z = -1; this.scene.add(G);
-      if (this.v.dir < 0) G.children[0].material = this.flat;
+      const G = this.gateG = new T3.Group(), p = [], w = GW, n = K.N, x = .55; this.doors = [];
+      for (let i = 0; i <= n; i++) p.push([new T3.BoxGeometry(3.4, 2.5, .12), i % 2 ? '#f3f5f4' : '#1d7a48', [x, 1.25, (i - .5) * w]]);
+      p.push([new T3.BoxGeometry(3.4, .8, w * n + .2), '#1d7a48', [x, 2.9, (n - 1) / 2 * w]], [new T3.BoxGeometry(3.5, .16, w * n + .3), '#fff', [x, 3.35, (n - 1) / 2 * w]]);
+      const flat = this.v.dir < 0, mat = flat ? this.flat : this.mat; G.add(new T3.Mesh(merge(p), mat));
+      const leaf = s => merge([[new T3.BoxGeometry(.08, 1.45, w / 2 - .1), '#f4f6f5', [0, 0, -s * (w / 4 - .02)]], ...[-.5, 0, .5].map(y => [new T3.BoxGeometry(.11, .13, w / 2 - .1), '#d5202c', [0, y, -s * (w / 4 - .02)]])]), L = [leaf(1), leaf(-1)];
+      for (let i = 0; i < n; i++) {
+        this.doors.push([1, -1].map((s, k) => { const d = new T3.Mesh(L[k], mat); d.position.set(x + 1.66, 1.2, i * w + s * (w / 2 - .07)); d.s = s; G.add(d); return d; }));
+        const f = K.frame(i + 1) - 1, t = tex(128, 96, (c, W1, H1) => { c.fillStyle = WAKU[f]; c.fillRect(0, 0, W1, H1); c.strokeStyle = '#0008'; c.lineWidth = 5; c.strokeRect(2, 2, W1 - 4, H1 - 4); c.fillStyle = INK[f]; c.font = '900 78px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(i + 1, W1 / 2, H1 / 2 + 5); }), m = new T3.MeshBasicMaterial({ map: t, side: T3.DoubleSide });
+        for (const e of [1, -1]) { const q = new T3.Mesh(new T3.PlaneGeometry(.94, .7), m); q.position.set(x + e * 1.72, 2.9, i * w); q.rotation.y = e * Math.PI / 2; if (flat) q.scale.x = -1; G.add(q); }
+      }
+      const a = this.at(this.start, 2); G.position.set(a.x - a.hx * .4, 0, a.z - a.hz * .4); G.rotation.y = Math.atan2(-a.hz, a.hx); if (flat) G.scale.z = -1; this.scene.add(G);
+    }
+    gateStep() {
+      const no = K.stuckAt(this.res), t = this.t, o = K.ss(0, .5, t); this.gateG.visible = this.lead < (no >= 0 ? 160 : 90); if (!this.gateG.visible) return;
+      this.doors.forEach((d, i) => d.forEach(m => { m.rotation.y = i === no ? (t > K.ULT.STUCK && t < 9 ? m.s * .07 * Math.max(0, Math.sin(t * 6)) : 0) : m.s * 1.75 * o; })); // 開かない扉は、馬が押してガタガタ揺れる
     }
     horse(h, i, mine, bare, split) { // bare=騎手なし(パドック用) split=騎手を別の部品にする(落馬できるように)
       const G = new T3.Group(), B = new T3.Group(), [c, dk] = COAT[h.coat], w = K.frame(h.no) - 1, two = K.second(h.no), col = WAKU[w], ink = INK[w], S = (a, b, d) => { const g = new T3.SphereGeometry(1, 14, 10); g.scale(a, b, d); return g; }, sub = w === 1 ? '#f1f1f1' : w === 0 ? '#c9d2d8' : '#ffffff';
@@ -256,7 +266,7 @@
         G.add(new T3.Mesh(merge([[cap(.19, .42), col, [.05, 1.28, 0], [0, 0, -.22]], [new T3.CylinderGeometry(.205, .205, .12, 12), '#ffffff', [.05, 1.28, 0], [0, 0, -.22]], [S(.15), '#e9b78e', [.17, 1.78, 0]], [S(.175), col, [.15, 1.86, 0], [0, 0, 0], [1, .8, 1]], [new T3.BoxGeometry(.18, .03, .22), col, [.32, 1.83, 0]]]), this.mat));
         h.lg = [.1, -.1].map(z => { const g = limb([[cap(.09, .3), '#ffffff', [0, -.2, 0]]], z, .95), k = new T3.Group(); k.position.y = -.42; k.add(new T3.Mesh(merge([[cap(.07, .3), '#1a1a1a', [0, -.2, 0]], [new T3.BoxGeometry(.24, .09, .1), '#1a1a1a', [.06, -.42, 0]]]), this.mat)); g.add(k); g.k = k; return g; }); h.am = [.25, -.25].map(z => limb([[cap(.06, .24), col, [0, -.16, 0]], [cap(.05, .22), '#e9b78e', [.13, -.34, 0], [0, 0, 1.3]]], z, 1.52)); G.scale.setScalar(1.12); h.G.add(G);
       }
-      const q = this.x[i] / 1.15, quick = K.isFast(this.res, i); h.run.visible = true; h.R.visible = false; h.run.position.set(0, 0, 0); h.run.rotation.set(0, 0, quick ? -.24 : 0); h.run.position.y = .12 * Math.abs(Math.sin(q)); [0, 1].forEach(k => { const w = q + k * Math.PI; h.lg[k].rotation.z = .95 * Math.sin(w); h.lg[k].k.rotation.z = -1.25 * Math.max(0, Math.cos(w)) - .1; h.am[k].rotation.z = -.95 * Math.sin(w); });
+      const q = this.x[i] / 1.15, quick = K.isFast(this.res, i) ? (K.pace2(t) - 1) * 5 : 0; h.run.visible = true; h.R.visible = false; h.run.position.set(0, 0, 0); h.run.rotation.set(0, 0, -.24 * quick); h.run.position.y = .12 * Math.abs(Math.sin(q)); [0, 1].forEach(k => { const w = q + k * Math.PI; h.lg[k].rotation.z = .95 * Math.sin(w); h.lg[k].k.rotation.z = -1.25 * Math.max(0, Math.cos(w)) - .1; h.am[k].rotation.z = -.95 * Math.sin(w); });
       h.B.visible = t < 5; h.B.position.x = -2.2 * t; h.B.position.z = 3.4 * t; h.B.rotation.y = 0; h.sh.visible = true;
     }
     /* 走っている騎手が、バナナや狼などにあったとき */
@@ -282,7 +292,6 @@
       if (k === 'flash') { G.m = new T3.Mesh(new T3.SphereGeometry(1, 20, 14), basic('#fff3c0', { depthWrite: false })); G.q = new T3.Mesh(new T3.RingGeometry(.82, 1, 40), basic('#ffd27a', { side: T3.DoubleSide, depthWrite: false })); G.q.rotation.x = -Math.PI / 2; G.q.position.y = .2; G.add(G.m, G.q); return G; }
       if (k === 'star') { const v = new T3.Shape(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? .16 : 1; v[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } G.add(new T3.Mesh(new T3.ShapeGeometry(v), basic('#ffffff', { side: T3.DoubleSide, fog: false }))); return G; }
       if (k === 'aura') { G.b = Array.from({ length: 9 }, (_, i) => { const m = new T3.Mesh(new T3.BoxGeometry(2.6, .07, .07), basic(i % 2 ? '#ffd91a' : '#ff7a1a', { depthWrite: false })); m.a = i; G.add(m); return m; }); return G; }
-      if (k === 'door') { put([[new T3.BoxGeometry(.1, 1.5, .78), '#d5202c', [0, 1.2, .4]], [new T3.BoxGeometry(.1, 1.5, .78), '#d5202c', [0, 1.2, -.4]], [new T3.BoxGeometry(.13, .16, 1.5), '#fff', [0, 1.45, 0]], [new T3.BoxGeometry(.13, .16, 1.5), '#fff', [0, .85, 0]]]); return G; }
       const c = '#5d6673', l = '#a9b2bd', dk = '#2c323b';
       put([[S(.95, .4, .34), c, [0, 1.05, 0]], [S(.5, .5, .42), c, [.6, 1.16, 0]], [S(.7, .24, .26), l, [.1, .84, 0]], [S(.42, .38, .36), c, [1.22, 1.55, 0]], [new T3.CylinderGeometry(.13, .22, .62, 9), l, [1.66, 1.46, 0], [0, 0, -1.66]], [S(.1, .09, .1), '#111', [1.98, 1.5, 0]], [new T3.CylinderGeometry(.08, .15, .5, 8), '#b3262f', [1.6, 1.3, 0], [0, 0, -1.95]],
         ...[1, -1].flatMap(z => [[new T3.ConeGeometry(.14, .4, 6), dk, [1.08, 1.98, .19 * z]], [S(.07, .085, .04), '#ffd21f', [1.5, 1.68, .2 * z]], [S(.03, .05, .02), '#111', [1.54, 1.68, .235 * z]], [new T3.ConeGeometry(.035, .16, 5), '#fff', [1.8, 1.31, .1 * z], [Math.PI, 0, 0]], [new T3.ConeGeometry(.035, .13, 5), '#fff', [1.62, 1.31, .13 * z], [Math.PI, 0, 0]]]), [new T3.CapsuleGeometry(.15, .75, 3, 8), dk, [-1.25, 1.2, 0], [0, 0, 1.15]]]);
@@ -307,8 +316,7 @@
         else if (e.k === 'met' && t < e.at) { const o = get('rock', 'rock'), u = (t - e.t) / (e.at - e.t), a = set(o, e.s, e.lat), k = 1 - u; o.position.set(a.x + a.hx * -46 * k + a.ox * -14 * k, 78 * k, a.z + a.hz * -46 * k + a.oz * -14 * k); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(a.hx * -46 + a.ox * -14, 78, a.hz * -46 + a.oz * -14).normalize()); o.r.rotation.set(t * 5, t * 4, 0); }
         else if (e.k === 'boom') { set(get('crater', 'crater'), e.s, e.lat); const u = (t - e.t) / 1.1; if (u < 1) { const o = get('flash', 'flash'); set(o, e.s, e.lat); o.m.scale.setScalar(1 + 6.5 * Math.sqrt(u)); o.m.material.opacity = (1 - u) * .85; o.q.scale.setScalar(1 + 15 * u); o.q.material.opacity = 1 - u; } puff('dust', e.s, e.lat, (t - e.t) / 4, 2.7); e.is.forEach((i, n) => { const w = t - e.t - 2.6 - n * .35; if (w < 0 || w > 1.1) return; const o = get('star' + i, 'star'), a = set(o, K.pos(this.race, this.res, i, e.t) - 24, K.latAt(this.res, i, e.t) + (i % 2 ? 16 : -16), 54); o.lookAt(this.cam.position); o.rotateZ(w * 2); o.scale.setScalar(3.4 * Math.sin(Math.PI * w / 1.1)); }); }
         else if (e.k === 'pit') { set(get('hole', 'hole'), e.s + .5, e.lat); puff('pit', e.s + .5, e.lat, (t - e.t) / 1.6, .7); }
-        else if (e.k === 'gate') { if (this.lead < 160) set(get('door', 'door'), 1.75, 2 + e.i * GW); }
-        else if (e.k === 'foot' && e.fast && alive(e.i) && t < this.res.T[e.i] + 1.5) { // 俊足の騎手: 砂ぼこりと光の筋
+        else if (e.k === 'foot' && e.fast && alive(e.i) && t < this.res.T[e.i] + 1.5 && K.pace2(t - e.t) > 1) { // 俊足の騎手: 砂ぼこりと光の筋
           const o = get('swift' + e.i, 'aura'), w = t - e.t; set(o, X[e.i] - .7, this.lat[e.i]); o.b.forEach(m => { const q = (w * 3.4 + m.a * .37) % 1; m.position.set(-3 * q, .35 + (m.a % 5) * .38, ((m.a * 5) % 9 - 4) * .09); m.scale.x = .4 + q; m.material.opacity = .9 * (1 - q); }); puff('sw' + e.i + (w * 1.4 | 0), K.pos(this.race, this.res, e.i, e.t + (w * 1.4 | 0) / 1.4), this.lat[e.i], w * 1.4 % 1, .42);
         }
         else if (e.k === 'chili' && t < e.t1 + .5 && alive(e.i)) { // 口から前へ伸びる炎
@@ -339,8 +347,9 @@
       let mid = top.reduce((a, i) => a + x[i], 0) / 5, lat = top.reduce((a, i) => a + this.lat[i], 0) / 5, ty = 1.3;
       const P = { tv: [-1.45, .2, 24, 1], pack: [-.72, .1, 10.5, .5], top: [-Math.PI, .92, 34, 1] }[this.preset];
       let [yaw, pit, dist, gp] = P; dist = (dist + gap * gp * .7) * wide;
+      if (this.preset === 'tv' && !this.demo && this.t < 3) { const w = 1 - K.ss(.7, 3, this.t); yaw = lerp(yaw, -.6, w); pit = lerp(pit, .17, w); mid = lerp(mid, 3.4, w); lat = lerp(lat, 3.8 + (K.N - 1) / 2 * GW, w); dist = lerp(dist, 25.5 * wide, w); } // スタートまでは、並んだゲートを前から映す
       let act = null; if (this.res.sim) { const mt = this.res.sim.log.find(e => e.k === 'met' && this.t > e.at - 3.2 && this.t < e.at + 3.4); if (mt && this.focus < 0 && rem > 150) { mid = this.t < mt.at ? lerp(mid, mt.s, .6) : mt.s; lat = mt.lat; dist = this.preset === 'top' ? 42 : (this.t < mt.at ? 38 : 30) * wide; if (this.preset !== 'top') { yaw = -1.2; pit = this.t < mt.at ? .06 : .1; } ty = this.t < mt.at ? 13 : 6; } // 隕石
-        const gt = this.res.sim.log.find(e => e.k === 'gate'); if (gt && this.focus < 0 && this.t < 4.2 && this.t > .8) { mid = 3; lat = 2 + gt.i * GW; dist = 15 * wide; yaw = -.62; pit = .2; } // 開かないゲート
+        const gt = this.res.sim.log.find(e => e.k === 'gate'); if (gt && this.focus < 0 && this.t < 5 && this.t > K.ULT.STUCK - .3) { mid = 3; lat = 2 + gt.i * GW; dist = 15 * wide; yaw = -.62; pit = .2; } // 開かないゲート
         act = !mt && this.res.sim.log.find(e => e.k === 'wolf' && this.t > e.at - 4.5 && this.t < e.at + 2.4 && rem > 170); if (act && this.focus < 0) { const on = this.t < act.at, i = on ? this.rank.filter(z => !K.isGone(this.res, z, this.t)).pop() : act.i; mid = x[i] + (on ? 2.2 : -1); lat = this.lat[i]; dist = this.preset === 'top' ? 20 : 15; dist *= wide; yaw = this.preset === 'top' ? yaw : -1.15; } } // 狼が襲うところは、カメラが最後尾を映す
       if (this.focus >= 0) { mid = x[this.focus]; lat = this.lat[this.focus]; dist = this.preset === 'top' ? 24 : this.preset === 'tv' ? 13 : 8; dist *= wide; }
       // 中心の移動は滑らかに。ただし追従中の馬は必ず画面中央
@@ -370,7 +379,7 @@
       if (this.pad) return this.padStep(dt);
       this.hold = Math.max(0, this.hold - dt);
       this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
-      if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < (this.res.sim && this.res.sim.st.some(l => l[0] && l[0].k === 'gate') ? 160 : 90); }
+      this.gateStep();
       const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo && ['', 'gate'].includes(K.goneBy(this.res, i, this.t)); h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });
       const o = this.res.order; while (this.crossed.length < K.FIN(this.res) && this.t >= this.res.T[o[this.crossed.length] - 1]) this.crossed.push(o[this.crossed.length]);
     }
