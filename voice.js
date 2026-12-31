@@ -14,9 +14,12 @@
       if (s.crossed.length) { const w = s.crossed[0] - 1, g = this.once('goal', `${this.n(w)}、ゴールイン！`, { now: true, hot: 2, parts: [N(w, 'g')] }); if (g) return g; if (s.crossed.length < 3 || s.busy) return null; return this.result(s.crossed) || this.epilogue(s.crossed); }
       const st = this.once('start', 'スタートしました！', { now: true, hot: 1, parts: ['start'] }); if (st) return st;
       if (rem < L) { const a = this.once('straight', `さあ直線！先頭は${n(0)}！`, { now: true, hot: 1, parts: ['str', N(k[0], 'e')] }); if (a) return a; }
+      const hole = s.news && s.news.findIndex(e => e.k === 'pit'); if (hole >= 0 && s.news) { const e = s.news[hole]; s.news.length = 0; return { text: `${this.n(e.i)}、穴に落ちた！`, parts: [N(e.i), 'pit'], now: true, hot: 2 }; }
       if (s.news && s.news.length && !s.slow) { // アルティメットモードの出来事は、ほかの話に割り込んで伝える
         const e = s.news.shift(), h = { now: true, hot: 2 }; if (e.k === 'wolf') return { text: '後方から、狼が迫っている！', parts: ['wolf'], ...h }; if (e.k === 'eat') return { text: `${this.n(e.i)}、狼につかまった！`, parts: [N(e.i), 'eaten'], ...h };
         if (e.k === 'throw') return s.busy ? null : { text: 'バナナが投げ込まれた！', parts: ['banana'], hot: 1 }; if (e.k === 'slip') return { text: `${this.n(e.i)}、バナナで滑った！`, parts: [N(e.i), 'slip'], ...h }; if (e.k === 'quake') return { text: '地震だ！全馬、落馬！', parts: ['quake'], ...h };
+        if (e.k === 'gate') return { text: `${this.n(e.i)}、ゲートが開かない！`, parts: [N(e.i), 'gatex'], ...h }; if (e.k === 'met') return { text: '空から、隕石だ！', parts: ['met'], ...h }; if (e.k === 'boom') return { text: `${e.is.length}頭が、隕石に巻き込まれた！`, parts: ['boom' + e.is.length], ...h };
+        if (e.k === 'foot') return { text: `${this.n(e.i)}の騎手、自分の足で走り出した！`, parts: [N(e.i), 'foot'], ...h }; if (e.k === 'rip' && e.ok) return { text: `${this.n(e.i)}、急加速！`, parts: [N(e.i), 'boost'], ...h }; if (e.k === 'bump' && (!this.f.bp || s.t - this.f.bp > 6)) { this.f.bp = s.t; return { text: '後ろの馬も、巻き込まれた！', parts: ['bump'], ...h }; }
       }
       this.since = k[0] === this.top ? this.since + s.dt : 0; const moved = k[0] !== this.top; this.top = k[0]; if (moved) this.pend = s.lead > 150 && this.said >= 0 && k[0] !== this.said;
       if (s.busy) return null;
@@ -36,8 +39,8 @@
       for (let c = 0; c < 7; c++) switch (this.i++ % 7) {
         case 0: this.said = k[0]; return { text: `先頭は${n(0)}、2番手に${n(1)}`, parts: ['lead', N(k[0]), 'n2', N(k[1])] };
         case 1: return { text: `3番手に${n(2)}、続いて${n(3)}`, parts: ['n3', N(k[2]), 'next', N(k[3])] };
-        case 2: return { text: `中団に${n(4)}、${n(5)}、${n(6)}`, parts: ['mid', N(k[4]), N(k[5]), N(k[6])] };
-        case 3: return m < 12 ? { text: `続いて${n(7)}`, parts: ['next', N(k[7])] } : { text: `続いて${n(7)}、${n(8)}`, parts: ['next', N(k[7]), N(k[8])] };
+        case 2: { const l = k.slice(4, Math.min(7, m - 3)); if (!l.length) break; return { text: `中団に${l.map(i => this.n(i)).join('、')}`, parts: ['mid', ...l.map(i => N(i))] }; }
+        case 3: { const l = k.slice(7, m - 3); if (!l.length) break; return { text: `続いて${l.map(i => this.n(i)).join('、')}`, parts: ['next', ...l.map(i => N(i))] }; } // 競走中止で頭数が減っていることがある
         case 4: return { text: `後方に${n(m - 3)}、${n(m - 2)}、最後方は${n(m - 1)}`, parts: ['back', N(k[m - 3]), N(k[m - 2]), 'last', N(k[m - 1])] };
         case 5: if (at(pop)) return { text: `1番人気の${this.n(pop)}、いま${at(pop)}番手`, parts: ['pop', N(pop), 'ima' + at(pop)] }; break;
         case 6: if (far >= 4) return { text: `先頭から最後方まで、およそ${far}馬身`, parts: ['far', 'b' + far] };
@@ -59,7 +62,7 @@
     const news = res.sim ? [...res.sim.log] : [], c = new Caster(race), run = [], k = K.playK(race, res), dt = 1 / 20; const cue = []; let t = 0, real = 0, until = 0, end = 0;
     while (real < 300) {
       const x = race.horses.map((_, i) => K.pos(race, res, i, t)), rank = x.map((_, i) => i).filter(i => !K.isGone(res, i, t)).sort((a, b) => x[b] - x[a]), lead = x[rank[0]], crossed = res.order.filter(o => t >= res.T[o - 1]);
-      const u = c.next({ lead, x, rank, crossed, slow: race.dist - lead <= 95, busy: real < until, dt, news: news.length && news[0].t <= t ? (cue.push(...news.splice(0, news.findIndex(e => e.t > t) < 0 ? news.length : news.findIndex(e => e.t > t))), cue) : cue }); if (u) { run.push({ ...u, at: t }); until = real + span(race, u) + .16; }
+      const u = c.next({ lead, x, rank, crossed, slow: race.dist - lead <= 95, busy: real < until, dt, t, news: news.length && news[0].t <= t ? (cue.push(...news.splice(0, news.findIndex(e => e.t > t) < 0 ? news.length : news.findIndex(e => e.t > t))), cue) : cue }); if (u) { run.push({ ...u, at: t }); until = real + span(race, u) + .16; }
       if (crossed.length === K.FIN(res) && (end += dt) > 6) break; real += dt; t += dt * K.playRate(race, res, k, lead, t);
     }
     return { pre: [open, gate], fan, go, run };
@@ -77,7 +80,7 @@
     return [...l, { text: '以上でございます', parts: ['owari'] }].map(u => ({ ...u, hot: 3 }));
   }
   /* 読み上げが間違えやすい言葉は、声に渡すときだけかなに直す(テロップは漢字のまま)。長い言葉を先に書く */
-  const YOMI = [['最後方', 'さいこうほう'], ['狼', 'おおかみ'], ['落馬', 'らくば'], ['全馬', 'ぜんば'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう'], ['各馬', 'かくば'], ['一頭', 'いっとう'], ['晴天の中', '晴天のなか'], ['照明の中', '照明のなか'], ['空の下', '空のもと'], ['潮見', 'しおみ'], ['高嶺', 'たかね'], ['白樺', 'しらかば'], ['桜坂', 'さくらざか'], ['芝', 'しば'], ['払戻金', 'はらいもどしきん'], ['単勝', 'たんしょう'], ['複勝', 'ふくしょう'], ['枠連', 'わくれん'], ['馬連', 'うまれん'], ['馬単', 'うまたん'], ['3連複', 'さんれんぷく'], ['3連単', 'さんれんたん']];
+  const YOMI = [['最後方', 'さいこうほう'], ['狼', 'おおかみ'], ['隕石', 'いんせき'], ['急加速', 'きゅうかそく'], ['開かない', 'あかない'], ['3頭', 'さんとう'], ['2頭', 'にとう'], ['落馬', 'らくば'], ['全馬', 'ぜんば'], ['後方', 'こうほう'], ['中団', 'ちゅうだん'], ['馬身', 'ばしん'], ['激走', 'げきそう'], ['各馬', 'かくば'], ['一頭', 'いっとう'], ['晴天の中', '晴天のなか'], ['照明の中', '照明のなか'], ['空の下', '空のもと'], ['潮見', 'しおみ'], ['高嶺', 'たかね'], ['白樺', 'しらかば'], ['桜坂', 'さくらざか'], ['芝', 'しば'], ['払戻金', 'はらいもどしきん'], ['単勝', 'たんしょう'], ['複勝', 'ふくしょう'], ['枠連', 'わくれん'], ['馬連', 'うまれん'], ['馬単', 'うまたん'], ['3連複', 'さんれんぷく'], ['3連単', 'さんれんたん']];
   const yomi = t => YOMI.reduce((a, [k, y]) => a.split(k).join(y), t.replace(/(\d+)R/, '第$1レース'));
   if (typeof module !== 'undefined') { module.exports = { payLines, yenParts, script, span, yomi }; return; }
 

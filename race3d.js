@@ -220,31 +220,55 @@
 
     dist(i, t = this.t) { return K.pos(this.race, this.res, i, t); }
     place(dt) {
-      const n = K.N, x = this.x = this.h.map((_, i) => this.dist(i)), lead = Math.max(...x), rem = this.race.dist - lead; this.lead = lead;
-      const ord = x.map((_, i) => i).sort((a, b) => x[b] - x[a]); this.rank = ord;
+      const n = K.N, x = this.x = this.h.map((_, i) => this.dist(i)), gone = i => K.isGone(this.res, i, this.t), lead = Math.max(...x.filter((_, i) => !gone(i))), rem = this.race.dist - lead; this.lead = lead;
+      const all = x.map((_, i) => i).sort((a, b) => x[b] - x[a]), ord = all.filter(i => !gone(i)); this.rank = [...ord, ...all.filter(gone)]; // 競走中止の馬は後ろに回す
       if (this.res.sim) for (let i = 0; i < n; i++) this.lat[i] = K.latAt(this.res, i, this.t); else K.lanes(ord, x, this.lat, this.race.dist, dt);
       for (let i = 0; i < n; i++) {
-        const h = this.h[i], a = this.at(this.start + x[i], this.lat[i]), run = Math.min(1, x[i] / 14); h.G.position.set(a.x, 0, a.z); h.G.rotation.y = Math.atan2(-a.hz, a.hx);
+        const h = this.h[i], a = this.at(this.start + x[i], this.lat[i]), run = Math.min(1, x[i] / 14); h.G.position.set(a.x, 0, a.z);
+        // 横へ動くときは、体も少しそちらへ向けて傾ける
+        const dl = h.l0 === undefined || dt <= 0 || dt > .5 ? 0 : (this.lat[i] - h.l0) / Math.max(4, x[i] - h.x0) ; h.l0 = this.lat[i]; h.x0 = x[i]; h.yaw = lerp(h.yaw || 0, Math.max(-.22, Math.min(.22, dl * 1.6)), Math.min(1, dt * 5)); const rx = a.hx + a.ox * h.yaw, rz = a.hz + a.oz * h.yaw; h.G.rotation.y = Math.atan2(-rz, rx); h.lean = h.yaw * .7 * this.v.dir;
         const ph = (x[i] / 7.6 + i * .37) * Math.PI * 2, stop = this.t > this.res.T[i] ? Math.max(.35, 1 - (this.t - this.res.T[i]) / 9) : 1, A = run * stop;
-        this.pose(h, ph, A); if (this.res.sim) this.mishap(h, i);
+        this.pose(h, ph, A); h.B.rotation.x = h.lean; if (this.res.sim) this.mishap(h, i);
       }
       if (this.res.sim) this.fxStep();
     }
 
     /* ---- アルティメットモードの見た目。すべてレースの時計 t だけから決めるので、途中で結果が差し替わっても食い違わない ---- */
     mishap(h, i) { // 滑る・落馬・狼。h.R は騎手だけの部品
-      const e = K.stateAt(this.res, i, this.t), R = h.R, B = h.B; R.visible = B.visible = true; B.rotation.x = 0; h.sh.visible = true; R.position.set(.2, 2 + B.position.y, 0); R.rotation.set(0, 0, B.rotation.z); if (!e) return;
+      const e = K.stateAt(this.res, i, this.t), R = h.R, B = h.B; R.visible = B.visible = h.G.visible = true; B.position.x = B.position.z = 0; h.sh.visible = true; R.position.set(.2, 2 + B.position.y, 0); R.rotation.set(h.lean, 0, B.rotation.z); if (h.run) h.run.visible = false;
+      if (!e && K.onFoot(this.res, i, this.t)) return this.runner(h, i); if (!e) return;
       const t = this.t - e.t0, d = e.t1 - e.t0, u = t / d, ss = K.ss, side = i % 2 ? 1 : -1;
       if (e.k === 'slip') { h.G.rotation.y += ss(0, .8, u) * Math.PI * 4 * side; this.pose(h, 1.2, .55); B.rotation.x = Math.sin(u * 14) * .16 * (1 - u); B.position.y = .25 * Math.abs(Math.sin(u * 9)) * (1 - u); R.position.y = 2 + B.position.y * 2.4; R.rotation.set(Math.sin(u * 19) * .5 * (1 - u), 0, .3 * Math.sin(u * 13) * (1 - u)); return; }
+      if (e.k === 'bump') { const w = 1 - u; this.pose(h, 1.2 + t * 7, .7); B.rotation.z = -.42 * Math.sin(Math.PI * Math.min(1, u * 1.5)) ; B.rotation.x = Math.sin(t * 15) * .22 * w; B.position.y = .35 * Math.abs(Math.sin(t * 6)) * w; R.position.y = 2 + B.position.y * 1.7; R.position.x = .2 + .5 * Math.sin(Math.PI * u); R.rotation.set(Math.sin(t * 17) * .4 * w, 0, -.6 * Math.sin(Math.PI * u)); return; }
+      if (e.k === 'gate') { h.tag.visible = !this.demo; this.pose(h, this.t * 2.5, .12); B.position.x = -.12 * Math.abs(Math.sin(this.t * 5)); h.G.visible = this.lead < 160; return; } // 開かないゲートの中で足踏み
+      if (e.k === 'met') { const k = t / 2.6, y = 52 * k + 9 * Math.sin(Math.min(1, k) * 3.1); h.tag.visible = h.sh.visible = false; h.G.visible = k < 1; this.pose(h, t * 9, 1); B.position.set(-24 * k, y, side * 16 * k); B.rotation.set(t * 7 * side, 0, t * 9); R.position.set(-14 * k, y * 1.15 + 2, -side * 22 * k); R.rotation.set(-t * 11, 0, t * 6); return; } // 隕石の爆風で空のかなたへ
+      if (e.k === 'pit') { const k = Math.min(1, t / 1.15); h.tag.visible = h.sh.visible = false; h.G.visible = k < 1; this.pose(h, t * 12, .9); B.position.set(.9 * k, -5.2 * k * k + .5 * Math.sin(k * 3.1), 0); B.rotation.set(0, 0, -1.25 * Math.min(1, k * 1.6)); R.position.set(.2 + .6 * k, 2 - 6 * k * k + 1.6 * Math.sin(Math.min(1, k * 1.4) * 3.1), 0); R.rotation.set(0, 0, 1.2 * k); return; }
       const down = e.k === 'fall' ? ss(0, .12, u) * (1 - ss(.55, .75, u)) : 0, off = e.k === 'fall' ? ss(0, .16, u) * (1 - ss(.72, .96, u)) : ss(0, 1.1, t), hop = e.k === 'fall' ? Math.sin(Math.PI * Math.min(1, u / .16)) * 1.1 + Math.sin(Math.PI * ss(.72, .96, u)) * .9 : Math.sin(Math.PI * Math.min(1, t / 1.1)) * 1.6;
       this.pose(h, .6, .25 * (1 - down)); B.rotation.x = -1.32 * down * side; B.position.y = .1 * down; const lie = e.k === 'fall' ? off * (1 - ss(.5, .62, u)) : 0; // 倒れる → 起き上がる → 乗り直す
       R.position.set(.2 - .7 * off, 2 - (lie > .5 ? 1.7 : 1.15) * off + Math.max(0, hop), 1.9 * side * off); R.rotation.set(1.45 * side * lie, 0, off * .9);
       if (e.k === 'eat') { B.visible = h.sh.visible = t < .7; h.tag.visible = false; R.position.z = 2.6 * side * off; R.position.y += .25 * off * Math.abs(Math.sin(t * 5)); }
     }
+    /* 馬に乗り直せなかった騎手が、自分の足で走る。空馬は外へ逃げていく */
+    runner(h, i) {
+      const t = this.t - this.res.sim.st[i].find(e => e.k === 'foot').t0; if (!h.run) {
+        const col = WAKU[K.frame(i + 1) - 1], G = h.run = new T3.Group(), cap = (a, l) => new T3.CapsuleGeometry(a, l, 3, 8), S = a => new T3.SphereGeometry(a, 12, 9), limb = (p, z, y) => { const g = new T3.Group(); g.position.set(0, y, z); g.add(new T3.Mesh(merge(p), this.mat)); G.add(g); return g; };
+        G.add(new T3.Mesh(merge([[cap(.19, .42), col, [.05, 1.28, 0], [0, 0, -.22]], [new T3.CylinderGeometry(.205, .205, .12, 12), '#ffffff', [.05, 1.28, 0], [0, 0, -.22]], [S(.15), '#e9b78e', [.17, 1.78, 0]], [S(.175), col, [.15, 1.86, 0], [0, 0, 0], [1, .8, 1]], [new T3.BoxGeometry(.18, .03, .22), col, [.32, 1.83, 0]]]), this.mat));
+        h.lg = [.1, -.1].map(z => { const g = limb([[cap(.09, .3), '#ffffff', [0, -.2, 0]]], z, .95), k = new T3.Group(); k.position.y = -.42; k.add(new T3.Mesh(merge([[cap(.07, .3), '#1a1a1a', [0, -.2, 0]], [new T3.BoxGeometry(.24, .09, .1), '#1a1a1a', [.06, -.42, 0]]]), this.mat)); g.add(k); g.k = k; return g; }); h.am = [.25, -.25].map(z => limb([[cap(.06, .24), col, [0, -.16, 0]], [cap(.05, .22), '#e9b78e', [.13, -.34, 0], [0, 0, 1.3]]], z, 1.52)); G.scale.setScalar(1.12); h.G.add(G);
+      }
+      const q = this.x[i] / 1.15; h.run.visible = true; h.R.visible = false; h.run.position.y = .12 * Math.abs(Math.sin(q)); [0, 1].forEach(k => { const w = q + k * Math.PI; h.lg[k].rotation.z = .95 * Math.sin(w); h.lg[k].k.rotation.z = -1.25 * Math.max(0, Math.cos(w)) - .1; h.am[k].rotation.z = -.95 * Math.sin(w); });
+      h.B.visible = t < 5; h.B.position.x = -2.2 * t; h.B.position.z = 3.4 * t; h.B.rotation.y = 0; h.sh.visible = true;
+    }
     actor(k) { // 狼、バナナ、土煙の形
       const G = new T3.Group(), S = (a, b, d) => { const g = new T3.SphereGeometry(1, 12, 9); g.scale(a, b, d); return g; }, put = p => { const m = new T3.Mesh(merge(p), this.mat); G.add(m); return m; };
       if (k === 'ban') { const p = []; for (let i = 0; i < 9; i++) { const a = -1.15 + i * .29, w = [.05, .13, .19, .22, .23, .22, .19, .13, .05][i]; p.push([S(w, w, w), i === 0 || i === 8 ? '#5a3d16' : '#ffd91a', [Math.sin(a) * .72, .82 - Math.cos(a) * .62, 0]]); } p.push([new T3.CylinderGeometry(.05, .07, .24, 6), '#6b4a1c', [.72, .72, 0], [0, 0, -.35]]); put(p); return G; }
       if (k === 'puff') { G.b = Array.from({ length: 26 }, (_, i) => { const m = new T3.Mesh(new T3.SphereGeometry(1, 10, 8), new T3.MeshLambertMaterial({ color: ['#efe6d2', '#e4d8bf', '#f8f3e8'][i % 3], transparent: true, depthWrite: false, emissive: '#8a7f6a', emissiveIntensity: .5 })); m.a = i * 2.4; m.q = .5 + (i * .37 % 1); G.add(m); return m; }); return G; }
+      const basic = (c, o = {}) => new T3.MeshBasicMaterial({ color: c, transparent: true, ...o });
+      if (k === 'rock') { G.r = new T3.Mesh(new T3.IcosahedronGeometry(1.5, 1), new T3.MeshLambertMaterial({ color: '#3a2a26', emissive: '#ff5a1a', emissiveIntensity: .75, flatShading: true })); G.add(G.r); [['#fff2a8', 1.75, 5, .55], ['#ffae2a', 2.1, 8, .5], ['#ff5a1a', 2.4, 12, .38]].forEach(([c, a, l, o]) => { const m = new T3.Mesh(new T3.ConeGeometry(a, l, 14, 1, true), basic(c, { opacity: o, side: T3.DoubleSide, depthWrite: false })); m.position.y = l / 2; G.add(m); }); return G; }
+      if (k === 'crater' || k === 'hole') { const big = k === 'crater' ? 1.9 : 1.55, d = new T3.Mesh(new T3.CircleGeometry(big, 26), basic(k === 'crater' ? '#241510' : '#050403', { transparent: false })); d.rotation.x = -Math.PI / 2; d.position.y = .045; G.add(d); const p = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, w = .2 + .14 * ((i * 7) % 5) / 4; p.push([new T3.IcosahedronGeometry(w, 0), ['#6b4a2c', '#85603a', '#54381f'][i % 3], [Math.cos(a) * (big + .08), .06, Math.sin(a) * (big + .08)]]); } put(p); return G; }
+      if (k === 'flash') { G.m = new T3.Mesh(new T3.SphereGeometry(1, 20, 14), basic('#fff3c0', { depthWrite: false })); G.q = new T3.Mesh(new T3.RingGeometry(.82, 1, 40), basic('#ffd27a', { side: T3.DoubleSide, depthWrite: false })); G.q.rotation.x = -Math.PI / 2; G.q.position.y = .2; G.add(G.m, G.q); return G; }
+      if (k === 'star') { const v = new T3.Shape(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? .16 : 1; v[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } G.add(new T3.Mesh(new T3.ShapeGeometry(v), basic('#ffffff', { side: T3.DoubleSide, fog: false }))); return G; }
+      if (k === 'aura') { G.b = Array.from({ length: 9 }, (_, i) => { const m = new T3.Mesh(new T3.BoxGeometry(2.6, .07, .07), basic(i % 2 ? '#ffd91a' : '#ff7a1a', { depthWrite: false })); m.a = i; G.add(m); return m; }); return G; }
+      if (k === 'door') { put([[new T3.BoxGeometry(.1, 1.5, .78), '#d5202c', [0, 1.2, .4]], [new T3.BoxGeometry(.1, 1.5, .78), '#d5202c', [0, 1.2, -.4]], [new T3.BoxGeometry(.13, .16, 1.5), '#fff', [0, 1.45, 0]], [new T3.BoxGeometry(.13, .16, 1.5), '#fff', [0, .85, 0]]]); return G; }
       const c = '#5d6673', l = '#a9b2bd', dk = '#2c323b';
       put([[S(.95, .4, .34), c, [0, 1.05, 0]], [S(.5, .5, .42), c, [.6, 1.16, 0]], [S(.7, .24, .26), l, [.1, .84, 0]], [S(.42, .38, .36), c, [1.22, 1.55, 0]], [new T3.CylinderGeometry(.13, .22, .62, 9), l, [1.66, 1.46, 0], [0, 0, -1.66]], [S(.1, .09, .1), '#111', [1.98, 1.5, 0]], [new T3.CylinderGeometry(.08, .15, .5, 8), '#b3262f', [1.6, 1.3, 0], [0, 0, -1.95]],
         ...[1, -1].flatMap(z => [[new T3.ConeGeometry(.14, .4, 6), dk, [1.08, 1.98, .19 * z]], [S(.07, .085, .04), '#ffd21f', [1.5, 1.68, .2 * z]], [S(.03, .05, .02), '#111', [1.54, 1.68, .235 * z]], [new T3.ConeGeometry(.035, .16, 5), '#fff', [1.8, 1.31, .1 * z], [Math.PI, 0, 0]], [new T3.ConeGeometry(.035, .13, 5), '#fff', [1.62, 1.31, .13 * z], [Math.PI, 0, 0]]]), [new T3.CapsuleGeometry(.15, .75, 3, 8), dk, [-1.25, 1.2, 0], [0, 0, 1.15]]]);
@@ -265,12 +289,18 @@
           if (u < 1) { const p = o.from.clone().lerp(V(a.x, .1, a.z), u); o.position.set(p.x, p.y + Math.sin(Math.PI * u) * 5, p.z); o.rotation.set(u * 9, u * 7, 0); o.scale.setScalar(1.25); }
           else if (hit && t >= hit.t) { const w = (t - hit.t) / 1.6; o.position.y = Math.sin(Math.PI * w) * 4.5; o.rotation.set(w * 14, w * 5, 0); } else { o.rotation.x = 0; o.scale.setScalar(1.25 + .12 * Math.sin(t * 6)); }
         } else if (e.k === 'slip') puff('p' + e.i + '|' + e.t, K.pos(this.race, this.res, e.i, e.t) + 2, K.latAt(this.res, e.i, e.t), (t - e.t) / 1.8, .8);
+        else if (e.k === 'bump') puff('b' + e.i + '|' + e.t, K.pos(this.race, this.res, e.i, e.t) + 1.4, K.latAt(this.res, e.i, e.t), (t - e.t) / 1.4, .65);
+        else if (e.k === 'met' && t < e.at) { const o = get('rock', 'rock'), u = (t - e.t) / (e.at - e.t), a = set(o, e.s, e.lat), k = 1 - u; o.position.set(a.x + a.hx * -46 * k + a.ox * -14 * k, 78 * k, a.z + a.hz * -46 * k + a.oz * -14 * k); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(a.hx * -46 + a.ox * -14, 78, a.hz * -46 + a.oz * -14).normalize()); o.r.rotation.set(t * 5, t * 4, 0); }
+        else if (e.k === 'boom') { set(get('crater', 'crater'), e.s, e.lat); const u = (t - e.t) / 1.1; if (u < 1) { const o = get('flash', 'flash'); set(o, e.s, e.lat); o.m.scale.setScalar(1 + 6.5 * Math.sqrt(u)); o.m.material.opacity = (1 - u) * .85; o.q.scale.setScalar(1 + 15 * u); o.q.material.opacity = 1 - u; } puff('dust', e.s, e.lat, (t - e.t) / 4, 2.7); e.is.forEach((i, n) => { const w = t - e.t - 2.6 - n * .35; if (w < 0 || w > 1.1) return; const o = get('star' + i, 'star'), a = set(o, K.pos(this.race, this.res, i, e.t) - 24, K.latAt(this.res, i, e.t) + (i % 2 ? 16 : -16), 54); o.lookAt(this.cam.position); o.rotateZ(w * 2); o.scale.setScalar(3.4 * Math.sin(Math.PI * w / 1.1)); }); }
+        else if (e.k === 'pit') { set(get('hole', 'hole'), e.s + .5, e.lat); puff('pit', e.s + .5, e.lat, (t - e.t) / 1.6, .7); }
+        else if (e.k === 'gate') { if (this.lead < 160) set(get('door', 'door'), 1.75, 2 + e.i * GW); }
+        else if (e.k === 'rip' && e.ok && t < e.t + K.ULT.BT && alive(e.i)) { const o = get('aura' + e.w, 'aura'), w = t - e.t; set(o, X[e.i] - 1.6, this.lat[e.i]); o.b.forEach(m => { const q = (w * 2.6 + m.a * .37) % 1; m.position.set(-3.4 * q, .5 + (m.a % 5) * .42, ((m.a * 5) % 9 - 4) * .13); m.scale.x = .5 + q; m.material.opacity = .85 * (1 - q); }); }
         else if (e.k === 'eat') puff('eat', K.pos(this.race, this.res, e.i, e.t), K.latAt(this.res, e.i, e.t), (t - e.t) / 3.6, 2.1);
         else if (e.k === 'quake' && t < e.t + 3) this.h.forEach((h, i) => { if (alive(i)) puff('q' + i, X[i], this.lat[i], (t - e.t - .3) / 2, .8); });
       }
       for (const [id, o] of this.fx) if (!seen.has(id)) { this.scene.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material !== this.mat) m.material.dispose(); }); this.fx.delete(id); }
     }
-    setRes(res) { this.res = res; } // バナナが増えて結果が変わったとき
+    setRes(res) { this.res = res; this.crossed = []; } // バナナが増えて結果が変わったとき
     /* 画面の点が指している芝の上の場所。{ s: スタートからのm, lat: 内ラチからのm } */
     ground(px, py) {
       const b = this.el.getBoundingClientRect(), v = V((px - b.left) / b.width * 2 - 1, 1 - (py - b.top) / b.height * 2, .5).unproject(this.cam).sub(this.cam.position).normalize(), c = this.cam.position; v.y = Math.min(v.y, -.035); const k = Math.min(110, c.y / -v.y), P = [c.x + v.x * k, c.z + v.z * k]; let best = null, bd = 1e9;
@@ -286,7 +316,9 @@
       let mid = top.reduce((a, i) => a + x[i], 0) / 5, lat = top.reduce((a, i) => a + this.lat[i], 0) / 5, ty = 1.3;
       const P = { tv: [-1.45, .2, 24, 1], pack: [-.72, .1, 10.5, .5], top: [-Math.PI, .92, 34, 1] }[this.preset];
       let [yaw, pit, dist, gp] = P; dist = (dist + gap * gp * .7) * wide;
-      let act = null; if (this.res.sim) { act = this.res.sim.log.find(e => e.k === 'wolf' && this.t > e.at - 4.5 && this.t < e.at + 2.4 && rem > 170); if (act && this.focus < 0) { const on = this.t < act.at, i = on ? this.rank.filter(z => !K.isGone(this.res, z, this.t)).pop() : act.i; mid = x[i] + (on ? 2.2 : -1); lat = this.lat[i]; dist = this.preset === 'top' ? 20 : 15; dist *= wide; yaw = this.preset === 'top' ? yaw : -1.15; } } // 狼が襲うところは、カメラが最後尾を映す
+      let act = null; if (this.res.sim) { const mt = this.res.sim.log.find(e => e.k === 'met' && this.t > e.at - 3.2 && this.t < e.at + 3.4); if (mt && this.focus < 0 && rem > 150) { mid = this.t < mt.at ? lerp(mid, mt.s, .6) : mt.s; lat = mt.lat; dist = this.preset === 'top' ? 42 : (this.t < mt.at ? 38 : 30) * wide; if (this.preset !== 'top') { yaw = -1.2; pit = this.t < mt.at ? .06 : .1; } ty = this.t < mt.at ? 13 : 6; } // 隕石
+        const gt = this.res.sim.log.find(e => e.k === 'gate'); if (gt && this.focus < 0 && this.t < 4.2 && this.t > .8) { mid = 3; lat = 2 + gt.i * GW; dist = 15 * wide; yaw = -.62; pit = .2; } // 開かないゲート
+        act = !mt && this.res.sim.log.find(e => e.k === 'wolf' && this.t > e.at - 4.5 && this.t < e.at + 2.4 && rem > 170); if (act && this.focus < 0) { const on = this.t < act.at, i = on ? this.rank.filter(z => !K.isGone(this.res, z, this.t)).pop() : act.i; mid = x[i] + (on ? 2.2 : -1); lat = this.lat[i]; dist = this.preset === 'top' ? 20 : 15; dist *= wide; yaw = this.preset === 'top' ? yaw : -1.15; } } // 狼が襲うところは、カメラが最後尾を映す
       if (this.focus >= 0) { mid = x[this.focus]; lat = this.lat[this.focus]; dist = this.preset === 'top' ? 24 : this.preset === 'tv' ? 13 : 8; dist *= wide; }
       // 中心の移動は滑らかに。ただし追従中の馬は必ず画面中央
       const f = Math.min(1, dt * 5); if (this.cx == null || dt >= 1) { this.cx = mid; this.cl = lat; this.cd = dist; } if (this.focus >= 0) { this.off = lerp(this.off || 0, 0, f); } else this.off = 0;
@@ -301,6 +333,7 @@
         const gp = this.at(this.fin, 19.3), gl = this.at(this.fin, 4.5), back = Math.max(0, rem) * K.ss(2, 14, rem), k = K.ss(0, 60, back);
         const gpos = V(gp.x, 2.7, gp.z), gt = V(gl.x - back * a.hx * 1, lerp(2.5, 1.6, k), lerp(gl.z, gl.z - 1.5, k));
         pos.lerp(gpos, b); look = tgt.clone().lerp(gt, b); hf = lerp(44, lerp(asp < 1 ? 50 : 62, 22, k), b);
+        const pe = this.res.sim && this.res.sim.log.find(e => e.k === 'pit'); if (pe) { const w = K.ss(pe.t - .55, pe.t - .1, this.t) * (1 - K.ss(pe.t + 1.15, pe.t + 1.8, this.t)); if (w > 0) { const q = this.at(this.start + pe.s + 1.5, pe.lat); look.lerp(V(q.x, .9, q.z), w); hf = lerp(hf, 17, w); } } // 落とし穴
       }
       const qk = this.res.sim && this.res.sim.log.find(e => e.k === 'quake' && this.t > e.t && this.t < e.t + 5); if (qk) { const a = .55 * (1 - (this.t - qk.t) / 5); pos.y += Math.sin(this.t * 41) * a; pos.x += Math.sin(this.t * 53) * a; look = look.clone(); look.y += Math.sin(this.t * 47) * a * .8; } // 地震の揺れ
       c.position.copy(pos); c.lookAt(look);
@@ -314,8 +347,8 @@
       if (this.pad) return this.padStep(dt);
       this.hold = Math.max(0, this.hold - dt);
       this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
-      if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < 90; }
-      const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo && !K.isGone(this.res, i, this.t); h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });
+      if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < (this.res.sim && this.res.sim.st.some(l => l[0] && l[0].k === 'gate') ? 160 : 90); }
+      const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo && ['', 'gate'].includes(K.goneBy(this.res, i, this.t)); h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });
       const o = this.res.order; while (this.crossed.length < K.FIN(this.res) && this.t >= this.res.T[o[this.crossed.length] - 1]) this.crossed.push(o[this.crossed.length]);
     }
     play(onFrame) { this.onFrame = onFrame; this.on = true; this.last = 0; cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop); }

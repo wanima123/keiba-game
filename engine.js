@@ -23,7 +23,7 @@
   const NAMES = HEAD.flatMap(h => TAIL.map(t => h + t)); // 並び順は voice/ の音声の番号と対応する。変えたら音声も作り直す
   /* 騎手。power=腕前の倍率、style=得意な脚質、surf=得意な馬場 */
   const JOCKEYS = [['手綱 さばき', 1.42, 1, '芝'], ['鞍馬 乗ノ助', 1.5, 2, ''], ['駆流 はやて', 1.3, 0, '芝'], ['追川 込太郎', 1.22, 3, 'ダート'], ['差田 キレオ', 1.12, 2, '芝'], ['逃田 しのぶ', 1.1, 0, 'ダート'], ['鐙 ふみお', 1.05, 1, ''], ['馬場 よしえ', 1, 2, 'ダート'], ['蹄 鉄平', .98, 1, 'ダート'], ['牧野 のびる', .94, 3, '芝'], ['鞭谷 しなる', .9, 0, ''], ['砂川 けむり', .88, 2, 'ダート'], ['芝浦 みどり', .86, 1, '芝'], ['人参 すきお', .8, 3, ''], ['新米 たろう', .74, 0, '芝'], ['寝坊 ゆうた', .72, 2, '']].map(([name, power, style, surf], id) => ({ id, name, power, style, surf, rate: Math.round(Math.pow(power, 1.6) * 11) }));
-  const VER = 3; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
+  const VER = 4; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
   const N = 12, FR = 8, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   /* 枠番。8頭までは1枠に1頭、それより多いと大きい枠から2頭ずつ入る(12頭なら1〜4枠が1頭、5〜8枠が2頭) */
   const frame = (no, n = N) => { const one = FR * 2 - Math.max(FR, n); return no <= one ? no : one + Math.ceil((no - one) / 2); };
@@ -134,59 +134,96 @@
   }
 
   /* ---- アルティメットモード ----
-     ふつうのレースの走りに、狼・バナナ・地震を重ねる。race と、投げられたバナナの一覧 bans だけから決まるので、
-     全員が同じ一覧を持てば全員が同じ結果になる。途中でバナナが増えたら、最初から計算し直す(それより前の場面は変わらない)。
-     仕組み: 馬ごとの時計 tau を遅らせると、その分だけ遅れて走る。0.05秒ごとに位置と内外の位置を記録する。
-     bans: { w: 投げた人の席, at: 落ちる時刻, s: 落ちる所(スタートからのm), lat: 内ラチからのm }   cpu: バナナを投げるCPUの席 */
-  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9 };
+     ふつうのレースの走りに、出来事を重ねる。race と、プレイヤーがしたことの一覧 acts だけから決まるので、
+     全員が同じ一覧を持てば全員が同じ結果になる。途中で増えたら、最初から計算し直す(それより前の場面は変わらない)。
+     仕組み: 馬ごとの時計 tau を遅らせたり速めたりすると、その分だけ走りが変わる。0.05秒ごとに位置と内外の位置を記録する。
+     acts: { w: 席, at: 時刻, s, lat } = バナナ(落ちる時刻、スタートからのm、内ラチからのm)
+           { w: 席, at: 時刻, rip: 破る馬券の番号, h: 速くしたい馬番 }     cpu: バナナを投げるCPUの席 */
+  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35 } };
   const at = (sim, A, i, t) => { const u = clamp(t / sim.H, 0, sim.n - 1), k = Math.min(sim.n - 2, Math.floor(u)), a = A[k * N + i]; return a + (A[(k + 1) * N + i] - a) * (u - k); };
-  function ultimate(race, b0, bans = [], cpu = []) {
-    bans = [...bans].sort((a, b) => a.at - b.at || a.w - b.w); cpu = [...cpu].sort((a, b) => a - b); // 並び順が端末で違っても同じ結果になるように
-    const r = rng(race.seed * 57 + race.no * 7907 + 3), D = race.dist, H = ULT.H, MAX = 5000, X = new Float32Array(MAX * N), L = new Float32Array(MAX * N), T = Array(N).fill(Infinity), log = [], st = Array.from({ length: N }, () => []);
-    const wolf = r() < .7, quake = r() < .05, tq = quake ? b0.best * (.22 + .4 * r()) : Infinity; let tw = wolf ? b0.best * (.32 + .4 * r()) : Infinity; if (quake && Math.abs(tw - tq) < 15) tw = tq + 15;
-    const up = race.horses.map(() => 4.2 + r() * 1.8), plan = cpu.map(w => ({ w, go: r() < .5, at: b0.best * (.2 + .5 * r()), k: r.int(0, 4), dl: (r() - .5) * 13, gap: 4 + r() * 5 })).filter(p => p.go);
-    const tau = Array(N).fill(0), rec = Array(N).fill(0), x = Array(N).fill(0), lat = race.horses.map((_, i) => 2 + i * ULT.GW), dead = Array(N).fill(false), now = Array(N).fill(null), fl = bans.map(b => ({ ...b, live: true, down: false })); let n = 0, fin = 0, gone = [], shook = false, ate = false, end = 0;
+  const OUT = { eat: '狼に襲われた', met: '隕石に巻き込まれた', pit: '穴に落ちた', gate: 'ゲートが開かなかった' }; // 競走中止になる出来事
+  const ripOK = (race, a) => rng(race.seed * 7 + race.no * 613 + a.w * 97 + a.rip * 31 + a.h * 5)() < ULT.RIP;
+  function ultimate(race, b0, acts = [], cpu = []) {
+    acts = [...acts].sort((a, b) => a.at - b.at || a.w - b.w || (a.rip ?? -1) - (b.rip ?? -1)); cpu = [...cpu].sort((a, b) => a - b); const bans = acts.filter(a => a.rip === undefined), rips = acts.filter(a => a.rip !== undefined); // 並び順が端末で違っても同じ結果になるように
+    const r = rng(race.seed * 57 + race.no * 7907 + 3), D = race.dist, H = ULT.H, MAX = 5400, P = ULT.P, X = new Float32Array(MAX * N), L = new Float32Array(MAX * N), T = Array(N).fill(Infinity), log = [], st = Array.from({ length: N }, () => []), best = b0.best;
+    const wolf = r() < P.wolf, quake = r() < P.quake, tq = quake ? best * (.22 + .4 * r()) : Infinity; let tw = wolf ? best * (.32 + .4 * r()) : Infinity; if (quake && Math.abs(tw - tq) < 15) tw = tq + 15;
+    const met = r() < P.met, mk = 2 + (r() < .5 ? 1 : 0), mi = r.int(1, 8), pit = r() < P.pit, stuck = r() < P.gate ? r.int(0, N - 1) : -1; let tm = met ? best * (.25 + .42 * r()) : Infinity; for (const z of [tq, tw]) if (Math.abs(tm - z) < 13) tm = z + 13;
+    const up = race.horses.map(() => 4.2 + r() * 1.8), run = Array.from({ length: N * 6 }, () => r()), plan = cpu.map(w => ({ w, go: r() < .5, at: best * (.2 + .5 * r()), k: r.int(0, 4), dl: (r() - .5) * 13, gap: 4 + r() * 5 })).filter(p => p.go);
+    const tau = Array(N).fill(0), rec = Array(N).fill(0), x = Array(N).fill(0), lat = race.horses.map((_, i) => 2 + i * ULT.GW), dead = Array(N).fill(false), foot = Array(N).fill(false), now = Array(N).fill(null), fl = bans.map(b => ({ ...b, live: true, down: false })), fast = rips.map(a => ({ ...a, ok: ripOK(race, a) })), block = []; let n = 0, fin = 0, gone = [], shook = false, ate = false, fell = false, hole = false, end = 0, falls = 0;
     for (const b of bans) log.push({ k: 'throw', t: b.at - ULT.FLY, at: b.at, w: b.w, s: b.s, lat: b.lat });
-    const fall = (i, k, t, d) => { now[i] = { k, t0: t, t1: t + d }; st[i].push(now[i]); };
+    for (const a of fast) log.push({ k: 'rip', t: a.at, w: a.w, n: a.rip, i: a.h - 1, ok: a.ok });
+    const fall = (i, k, t, d) => { now[i] = { k, t0: t, t1: t + d }; st[i].push(now[i]); }, out = (i, k, t) => { dead[i] = true; gone.push(i); now[i] = null; st[i].push({ k, t0: t, t1: Infinity }); };
+    const thrown = (i, t, d, p) => { if (!foot[i] && run[falls++ % run.length] < p) { foot[i] = true; rec[i] = 0; st[i].push({ k: 'foot', t0: t + d, t1: Infinity }); log.push({ k: 'foot', t: t + d, i }); } }; // 落ちた騎手が、馬に乗り直さず自分の足で走る
+    if (stuck >= 0) { out(stuck, 'gate', 0); log.push({ k: 'gate', t: 0, i: stuck }); }
     for (; n < MAX; n++) {
       const t = n * H, order = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]), lead = x[order[0]], rem = D - lead;
       if (n) {
-        if (t >= tq && !shook) { shook = true; if (rem > 150) { log.push({ k: 'quake', t }); order.forEach(i => { rec[i] = 0; fall(i, 'fall', t, up[i]); }); } }
-        if (t >= tw && !ate) { ate = true; if (rem > 130) { const i = order[order.length - 1]; dead[i] = true; gone.push(i); now[i] = null; st[i].push({ k: 'eat', t0: t, t1: Infinity }); log.push({ k: 'wolf', t: t - ULT.LEAD, at: t, i }, { k: 'eat', t, i }); } }
-        for (const p of plan) if (!p.done && t >= p.at) { p.done = true; if (rem < ULT.CUT) continue; const i = order[p.k], b = { w: p.w, at: t, s: x[i] + p.gap, lat: clamp(lat[i] + p.dl, 1, ULT.W - 1), live: true, down: false }; fl.push(b); log.push({ k: 'throw', t: t - ULT.FLY, at: t, w: p.w, s: b.s, lat: b.lat }); }
+        if (t >= tq && !shook) { shook = true; if (rem > 150) { log.push({ k: 'quake', t }); order.forEach(i => { rec[i] = 0; fall(i, 'fall', t, up[i]); if (!foot[i]) thrown(i, t, up[i], P.foot * .3); }); } }
+        if (t >= tw && !ate) { ate = true; if (rem > 130) { const i = order[order.length - 1]; out(i, 'eat', t); log.push({ k: 'wolf', t: t - ULT.LEAD, at: t, i }, { k: 'eat', t, i }); } }
+        if (t >= tm && !fell) { fell = true; if (rem > 200 && order.length > 7) { const c = order.filter(i => !dead[i]), a = c[Math.min(mi, c.length - 1)], s = x[a], la = lat[a], hit = c.map(i => [Math.hypot(x[i] - s, lat[i] - la), i]).sort((p, q) => p[0] - q[0] || p[1] - q[1]).slice(0, mk).map(q => q[1]); hit.forEach(i => out(i, 'met', t)); block.push({ x: s, lat: la, r: 2.2 }); log.push({ k: 'met', t: t - ULT.FALL, at: t, s, lat: la }, { k: 'boom', t, at: t, s, lat: la, is: hit }); } }
+        if (pit && !hole && rem <= 34 && !fin && order.length > 5) { hole = true; const i = order[0]; if (!dead[i]) { block.push({ x: x[i], lat: lat[i], r: 1.9 }); log.push({ k: 'pit', t, i, s: x[i], lat: lat[i] }); out(i, 'pit', t); } }
+        for (const p of plan) if (!p.done && t >= p.at) { p.done = true; if (rem < ULT.CUT || p.k >= order.length) continue; const i = order[p.k], b = { w: p.w, at: t, s: x[i] + p.gap, lat: clamp(lat[i] + p.dl, 1, ULT.W - 1), live: true, down: false }; fl.push(b); log.push({ k: 'throw', t: t - ULT.FLY, at: t, w: p.w, s: b.s, lat: b.lat }); }
         const px = [...x];
         for (let i = 0; i < N; i++) {
-          if (dead[i]) continue; const e = now[i]; let v = 1;
-          if (e) { const u = t - e.t0, z = e.t1 - t; if (z <= 0) { now[i] = null; } else if (e.k === 'slip') v = .35; else v = Math.max(0, 1 - u / .5, 1 - z / .6); }
-          else if (rec[i] > 0) { v = 1.06; rec[i] -= .06 * H; } // 転んだ馬は少しだけ追い上げる
+          if (dead[i]) continue; const e = now[i]; let v = foot[i] ? .93 : 1;
+          if (e) { const u = t - e.t0, z = e.t1 - t; if (z <= 0) now[i] = null; else if (e.k === 'slip') v = .35; else if (e.k === 'bump') v = .55; else v = Math.max(0, 1 - u / .5, 1 - z / .6); }
+          else { if (rec[i] > 0) { v *= 1.06; rec[i] -= .06 * H; } for (const a of fast) if (a.ok && a.h === i + 1 && t >= a.at && t < a.at + ULT.BT) v *= ULT.BOOST; } // 転んだ馬は少しだけ追い上げる。馬券を破った効きめは1.1倍
           tau[i] += v * H; x[i] = Math.max(px[i], base(race, b0, i, tau[i]));
           if (T[i] === Infinity && x[i] >= D) { T[i] = t - H + H * (D - px[i]) / Math.max(1e-6, x[i] - px[i]); fin++; }
         }
         for (const b of fl) { // 落ちた所のそばにいる馬か、あとから踏んだ馬が滑る
-          if (!b.live || t < b.at) continue; const first = !b.down; b.down = true; let hit = -1, best = 9;
-          for (const i of order) { if (dead[i] || now[i] || T[i] < Infinity) continue; const dl = Math.abs(lat[i] - b.lat), dx = Math.abs(x[i] - b.s); if (dl < 1.2 && (px[i] < b.s && x[i] >= b.s || first && dx < 2.2) && dx + dl < best) { best = dx + dl; hit = i; } }
-          if (hit >= 0) { b.live = false; rec[hit] = .5; fall(hit, 'slip', t, 2); log.push({ k: 'slip', t, i: hit, w: b.w, at: b.at }); }
+          if (!b.live || t < b.at) continue; const first = !b.down; b.down = true; let hit = -1, near = 9;
+          for (const i of order) { if (dead[i] || now[i] || T[i] < Infinity) continue; const dl = Math.abs(lat[i] - b.lat), dx = Math.abs(x[i] - b.s); if (dl < 1.2 && (px[i] < b.s && x[i] >= b.s || first && dx < 2.2) && dx + dl < near) { near = dx + dl; hit = i; } }
+          if (hit >= 0) { b.live = false; rec[hit] = .5; fall(hit, 'slip', t, 2); log.push({ k: 'slip', t, i: hit, w: b.w, at: b.at }); thrown(hit, t, 2, P.foot); }
         }
+        // 転んだ馬に、すぐ後ろの馬がぶつかる。ぶつかった馬にも、さらに後ろがぶつかる
+        for (const j of order) { const e = now[j]; if (!e || dead[j] || e.k === 'fall' || t - e.t0 > (e.k === 'slip' ? 1.3 : .6) || e.t0 === t) continue; for (const i of order) { if (i === j || dead[i] || now[i] || T[i] < Infinity || Math.abs(lat[i] - lat[j]) > (e.k === 'slip' ? 1.2 : .8)) continue; const g = x[j] - x[i]; if (g > 0 && g < 3.7) { fall(i, 'bump', t, 1.5); rec[i] = .3; log.push({ k: 'bump', t, i, j }); thrown(i, t, 1.5, P.foot * .4); } } }
       }
-      const ord = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]); lanes(ord, x, lat, D, n ? H / 1.7 : 0); X.set(x, n * N); L.set(lat, n * N);
+      const ord = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]); lanes(ord, x, lat, D, n ? H : 0, block, i => now[i] && now[i].k !== 'fall' && t - now[i].t0 < .5); X.set(x, n * N); L.set(lat, n * N);
       if (fin + gone.length === N && (end += H) > 14) { n++; break; }
     }
     const order = [...T.map((_, i) => i).filter(i => T[i] < Infinity).sort((a, b) => T[a] - T[b]), ...gone].map(i => i + 1);
     return { order, T, best: T[order[0] - 1], kbest: b0.best, fin, pay: payOf(race, order), sim: { X, L, n, H, st, log: log.sort((a, b) => a.t - b.t) } };
   }
-  /* 内外の位置。内に寄りつつ、重なる馬は外へ。直線では広がる。ord=前から順の馬 */
-  function lanes(ord, x, lat, D, dt) {
-    const lead = x[ord[0]], spread = ss(420, 200, D - lead), pack = ss(10, 160, lead), mix = (a, b, t) => a + (b - a) * t;
-    for (const i of ord) {
-      let want = mix(2 + i * ULT.GW, 1.5, pack); if (spread) want = mix(want, 2 + ((i * 5 + 3) % N) * 1.08, spread);
-      for (const j of ord) { if (j === i) break; if (Math.abs(x[j] - x[i]) < 3 && Math.abs(lat[j] - want) < 1.25) want = lat[j] + 1.3; }
-      want = Math.min(want, mix(ULT.W - 2, 15.2, spread)); const sp = 1.5 * dt; lat[i] += clamp(want - lat[i], -sp, sp); // 直線では、ゴールのカメラに近づきすぎないようにする
+  /* 進路取り。前後の位置 x は決まっているので、横に動いて重ならないようにする。ord=前から順の馬、dt=レースの秒
+     ・追いつきそうな馬は、早めに空いている側へ出る。並んだ馬どうしは、体1つぶん空ける
+     ・空いていれば、少しずつ内へ戻る。直線では横に広がる
+     block=よける物(隕石の跡、穴)  numb(i)=とっさに動けない馬・よけてもらえない馬。横の速さは lat.v に覚えておき、急に向きを変えない */
+  const GAP = 1.3, BODY = 4.1;
+  function lanes(ord, x, lat, D, dt, block = [], numb = () => false) {
+    if (!lat.v) { lat.v = Array(N).fill(0); lat.p = [...x]; } if (!dt) return; const steps = Math.max(1, Math.ceil(dt / .06)), h = dt / steps, x0 = lat.p, lead = x[ord[0]], fan = ss(420, 200, D - lead), pack = ss(25, 170, lead);
+    for (let q = 1; q <= steps; q++) {
+      const X = x.map((v, i) => x0[i] + (v - x0[i]) * q / steps), cap = ULT.W - 2 - fan * 2.2;
+      for (const i of ord) {
+        let want = fan ? 2 + ((i * 5 + 3) % N) * 1.25 : 1.6, sp = fan ? .7 : .45 * pack, busy = 0; if (!pack) want = lat[i];
+        const free = l => l >= 1.3 && l <= cap && ord.every(j => { if (j === i) return true; const d = X[j] - X[i]; return d < -BODY - .6 || d > BODY + 5 || Math.abs(lat[j] - l) >= GAP - .02; });
+        const wall = [];
+        for (const j of ord) { if (j === i) continue; const d = X[j] - X[i], c = Math.max(.01, ((x[i] - x0[i]) - (x[j] - x0[j])) / dt), tt = (d - BODY) / c; if (d > 0 && tt < 4 && !(numb(j) && d < 9)) wall.push([lat[j], GAP, Math.max(.12, tt)]); else if (Math.abs(d) <= BODY) wall.push([lat[j], GAP, 9]); }
+        for (const b of block) { const d = b.x - X[i], tt = d / Math.max(.5, (x[i] - x0[i]) / dt); if (d > -2 && tt < 3) wall.push([b.lat, b.r, Math.max(.15, tt)]); }
+        // 前をふさがれたら、近いほうの空いている側へ。内が空いていなければ外へ
+        for (const [l, g, tt] of wall) if (tt < 9 && Math.abs(lat[i] - l) < g + .05) { const o = l + g + .12, n = l - g - .12, inside = free(n) && lat[i] - n < (o - lat[i]) + .3; want = inside ? n : o; sp = Math.max(sp, clamp(Math.abs(want - lat[i]) / Math.max(.25, tt * .75), .5, 4.5)); busy = 1; }
+        if (!busy) for (const [l, g] of wall) { if (want < l + g && lat[i] >= l && lat[i] - l < g + 4) want = Math.max(want, Math.min(lat[i], l + g + .04)); if (want > l - g && lat[i] < l && l - lat[i] < g + 4) want = Math.min(want, Math.max(lat[i], l - g - .04)); }
+        want = clamp(want, 1.3, cap); const v = clamp((want - lat[i]) * 2.4, -sp, sp), a = (busy ? 14 : 3) * h; lat.v[i] += clamp(v - lat.v[i], -a, a); if (!numb(i)) lat[i] += lat.v[i] * h;
+      }
+      const was = [...lat];
+      // 並んでいる馬どうしは、間をあけるまで押し合う。内ラチ側が詰まっていれば外の馬が動く
+      for (let k = 0; k < 6; k++) for (let a = 0; a < ord.length; a++) for (let b = a + 1; b < ord.length; b++) {
+        let i = ord[a], j = ord[b]; const d = X[i] - X[j]; if (d > BODY) break; if (lat[i] > lat[j] || lat[i] === lat[j] && i > j) [i, j] = [j, i]; const lack = GAP - (lat[j] - lat[i]); if (lack <= 0) continue;
+        const m = Math.min(lack, 5 * h * (1 + 2 * ss(BODY, 3.4, d))), inner = Math.min(m * .4, Math.max(0, lat[i] - 1.3)); lat[i] -= inner; lat[j] = Math.min(ULT.W - 1.5, lat[j] + m - inner);
+      }
+      for (const i of ord) lat[i] = clamp(lat[i], was[i] - 3.2 * h, was[i] + 3.2 * h);
     }
+    lat.p = [...x];
   }
-  const isGone = (res, i, t) => !!res.sim && res.sim.st[i].some(e => e.k === 'eat' && t >= e.t0); // 狼に襲われた馬
-  const stateAt = (res, i, t) => res.sim ? res.sim.st[i].find(e => t >= e.t0 && t < e.t1) || null : null;
+  const goneBy = (res, i, t) => { const e = res.sim && res.sim.st[i].find(e => OUT[e.k] && t >= e.t0); return e ? e.k : ''; }, isGone = (res, i, t) => !!goneBy(res, i, t); // 競走中止になった馬
+  const stateAt = (res, i, t) => res.sim ? res.sim.st[i].find(e => t >= e.t0 && t < e.t1 && e.k !== 'foot') || null : null, onFoot = (res, i, t) => !!res.sim && res.sim.st[i].some(e => e.k === 'foot' && t >= e.t0);
   const FIN = res => res.fin || N; // ゴールする頭数
-  const cleanBan = b => b && Number.isInteger(b.w) && b.w >= 0 && b.w < 4 && [b.at, b.s, b.lat].every(Number.isFinite) && b.at > 0 && b.at < 400 && b.s >= 0 && b.s < 3000 ? { w: b.w, at: Math.round(b.at * 100) / 100, s: Math.round(b.s * 10) / 10, lat: Math.round(clamp(b.lat, 1, ULT.W - 1) * 10) / 10 } : null;
+  const r2 = (v, k) => Math.round(v * k) / k, cleanBan = b => { // バナナか、馬券を破ったこと。おかしければ null
+    if (!b || !Number.isInteger(b.w) || b.w < 0 || b.w > 3 || !Number.isFinite(b.at) || b.at <= 0 || b.at >= 400) return null;
+    if (b.rip !== undefined) return Number.isInteger(b.rip) && b.rip >= 0 && b.rip < 2000 && Number.isInteger(b.h) && b.h >= 1 && b.h <= N ? { w: b.w, at: r2(b.at, 100), rip: b.rip, h: b.h } : null;
+    return [b.s, b.lat].every(Number.isFinite) && b.s >= 0 && b.s < 3000 ? { w: b.w, at: r2(b.at, 100), s: r2(b.s, 10), lat: r2(clamp(b.lat, 1, ULT.W - 1), 10) } : null;
+  };
+  const torn = (acts, w) => (acts || []).filter(a => a.w === w && a.rip !== undefined).map(a => a.rip); // その人が破った馬券の番号
 
   /* 買い方 → 列の定義。各列で馬を選び、直積から有効な組だけ残す */
   function methods(type) {
@@ -226,9 +263,9 @@
     if (multi && m.multi) out = out.flatMap(perms);
     return [...new Set(out.map(x => key(type, x)))].sort(byNum);
   }
-  function settle(bets, res) {
+  function settle(bets, res, void_ = []) { // void_=破った馬券の番号。お金は戻らず、当たっても払い戻しなし
     let back = 0;
-    const lines = bets.map(b => { let g = 0; const hit = []; for (const k of b.combos) { const o = res.pay[b.type][k]; if (o) { g += Math.round(o * b.unit); hit.push(k); } } back += g; return { back: g, hit }; });
+    const lines = bets.map((b, n) => { let g = 0; const hit = []; if (void_.includes(n)) return { back: 0, hit, rip: true }; for (const k of b.combos) { const o = res.pay[b.type][k]; if (o) { g += Math.round(o * b.unit); hit.push(k); } } back += g; return { back: g, hit }; });
     return { back, lines, stake: stake(bets) };
   }
   const stake = bets => bets.reduce((a, b) => a + b.combos.length * b.unit, 0);
@@ -309,6 +346,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { OUT, goneBy, onFoot, torn, ripOK, ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);

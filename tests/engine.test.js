@@ -36,16 +36,23 @@ const u = K.budget([102.7, 33.4, 118.6], 50); assert.strictEqual(u.reduce((a, b)
   const y = [...x]; y[8] = 51; y[9] = 52; assert.strictEqual(K.gapNow(b('waku', '7-7'), y), 0); assert.strictEqual(K.gapNow(b('waku', '7-8'), y), 11);
   for (let g = .16; g < 1; g += .02) for (const p of [.01, .3, .6, .99]) { assert(K.heat(p, .7, g, 6) < 2, '離れているのにアツい'); if (g > .8) assert(K.heat(p, .7, g, 0) >= 2, '当たる位置なのに低い'); if (g > .9) assert.strictEqual(K.heat(p, .7, g, 18), 0); }
 }
-{ // アルティメットモード: 同じバナナの一覧なら同じ結果。投げる前の場面は変わらない。狼は、その瞬間の最下位を襲う
-  let eat = 0, shake = 0, plain = 0, hits = 0;
-  for (let s = 1; s <= 300; s++) {
-    const r = K.makeRace(s * 41, s % 12 + 1), b = K.runRace(r), u = K.ultimate(r, b, [], [3, 1]), all = [...Array(K.N).keys()], X = (z, t) => all.map(i => K.pos(r, z, i, t)); assert.deepStrictEqual(u.order, K.ultimate(r, b, [], [1, 3]).order); assert.strictEqual(new Set(u.order).size, K.N);
-    if (!u.sim.log.length) { plain++; assert.deepStrictEqual(u.order, b.order); }
-    const e = u.sim.log.find(x => x.k === 'eat'); if (e) { eat++; const x = X(u, e.t); assert.strictEqual(x.indexOf(Math.min(...x)), e.i, '最下位が襲われる'); assert.strictEqual(u.order[11], e.i + 1); assert.strictEqual(K.FIN(u), 11); assert(!K.isGone(u, e.i, e.t - .1) && K.isGone(u, e.i, e.t)); assert(K.hitProb({ type: 'fuku', combos: [String(e.i + 1)] }, K.liveOrders(r, u, e.t + 1).ord) < 1e-9); } else assert.strictEqual(K.FIN(u), K.N);
-    if (u.sim.log.some(x => x.k === 'quake')) { shake++; all.forEach(i => K.isGone(u, i, 999) || assert(u.sim.st[i].some(z => z.k === 'fall'), '全員が落馬')); }
+{ // アルティメットモード: 同じ一覧なら同じ結果。したことより前の場面は変わらない
+  const c = {}, all = [...Array(K.N).keys()], RUN = 500; let plain = 0, hits = 0, boost = 0, dud = 0, lap = 0, pairs = 0, foot = 0;
+  for (let s = 1; s <= RUN; s++) {
+    const r = K.makeRace(s * 41, s % 12 + 1), b = K.runRace(r), u = K.ultimate(r, b, [], [3, 1]), X = (z, t) => all.map(i => K.pos(r, z, i, t)), L = u.sim.log, on = t => all.filter(i => !K.isGone(u, i, t)); assert.deepStrictEqual(u.order, K.ultimate(r, b, [], [1, 3]).order); assert.strictEqual(new Set(u.order).size, K.N);
+    for (const e of L) c[e.k] = (c[e.k] || 0) + 1; if (!L.length) { plain++; assert.deepStrictEqual(u.order, b.order); }
+    const lost = all.filter(i => K.isGone(u, i, 999)); assert.strictEqual(K.FIN(u), K.N - lost.length); assert(K.FIN(u) >= 5); lost.forEach(i => { assert(u.order.indexOf(i + 1) >= K.FIN(u)); assert(K.OUT[K.goneBy(u, i, 999)]); });
+    const at1 = k => L.find(x => x.k === k); let e = at1('eat'); if (e) { const x = X(u, e.t - .05), l = on(e.t - .01); assert.strictEqual(l.reduce((a, i) => x[i] < x[a] ? i : a), e.i, '最下位が襲われる'); assert(K.hitProb({ type: 'fuku', combos: [String(e.i + 1)] }, K.liveOrders(r, u, e.t + 1).ord) < 1e-9); }
+    e = at1('pit'); if (e) { const x = X(u, e.t - .05), l = on(e.t - .01); assert.strictEqual(l.reduce((a, i) => x[i] > x[a] ? i : a), e.i, '先頭が落ちる'); assert(r.dist - x[e.i] < 37 && r.dist - x[e.i] > 20); }
+    e = at1('boom'); if (e) assert(e.is.length === 2 || e.is.length === 3); e = at1('gate'); if (e) assert.strictEqual(K.pos(r, u, e.i, 60), 0);
+    if (at1('quake')) all.forEach(i => K.isGone(u, i, 999) || assert(u.sim.st[i].some(z => z.k === 'fall'), '全員が落馬')); foot += all.filter(i => K.onFoot(u, i, 999)).length;
     for (const i of all) { let p = 0; for (let t = 0; t < 90; t += .5) { const v = K.pos(r, u, i, t); assert(v >= p - 1e-3, '馬が後退'); p = v; } if (u.T[i] < 1e9) assert(Math.abs(K.pos(r, u, i, u.T[i]) - r.dist) < .05); }
-    const at = b.best * .5, x = X(u, at), i = x.indexOf(Math.max(...x)), z = K.ultimate(r, b, [K.cleanBan({ w: 0, at, s: x[i] + 4, lat: K.latAt(u, i, at) })], [1, 3]); for (const t of [5, at * .5, at - .1]) assert.deepStrictEqual(X(z, t), X(u, t), '投げる前は同じ'); if (z.sim.log.some(q => q.k === 'slip' && q.w === 0)) hits++;
+    for (let t = 1; t < u.best; t += .5) { const x = X(u, t), l = on(t); for (const i of l) for (const j of l) if (i < j) { pairs++; if (Math.abs(x[i] - x[j]) < 3.5 && Math.abs(K.latAt(u, i, t) - K.latAt(u, j, t)) < .95) lap++; } }
+    const T0 = b.best * .5, x = X(u, T0), i = on(T0).reduce((a, k) => x[k] > x[a] ? k : a), z = K.ultimate(r, b, [K.cleanBan({ w: 0, at: T0, s: x[i] + 4, lat: K.latAt(u, i, T0) })], [1, 3]); for (const t of [5, T0 * .5, T0 - .1]) assert.deepStrictEqual(X(z, t), X(u, t), '投げる前は同じ'); if (z.sim.log.some(q => q.k === 'slip' && q.w === 0)) hits++;
+    const a = K.cleanBan({ w: 0, at: 30, rip: 0, h: s % 12 + 1 }), q = K.ultimate(r, b, [a], []), q0 = K.ultimate(r, b, [], []); assert.deepStrictEqual(X(q, 29), X(q0, 29)); if (K.ripOK(r, a)) { if (!K.isGone(q0, a.h - 1, 36) && K.pos(r, q, a.h - 1, 35) > K.pos(r, q0, a.h - 1, 35) + 4) boost++; } else { dud++; assert.deepStrictEqual(q.order, q0.order); }
   }
-  assert(eat > 170 && eat < 250 && shake > 3 && shake < 30 && plain > 0 && hits > 200, [eat, shake, plain, hits].join()); assert.strictEqual(K.cleanBan({ w: 9, at: 5, s: 5, lat: 5 }), null); assert.strictEqual(K.cleanBan({ w: 1, at: NaN, s: 5, lat: 5 }), null);
+  const p = k => (c[k] || 0) / RUN; assert(p('eat') > .4 && p('eat') < .6 && p('boom') > .06 && p('boom') < .2 && p('pit') > .08 && p('pit') < .22 && p('gate') > .08 && p('gate') < .22 && p('quake') > .01 && p('quake') < .1, JSON.stringify(c)); assert(plain > 0 && hits > RUN * .7 && c.bump > RUN * .5 && foot > RUN * .3, [plain, hits, c.bump, foot].join()); assert(boost > RUN * .35 && dud > RUN * .35, [boost, dud].join()); assert(lap / pairs < .0005, '馬が重なる ' + lap / pairs);
+  assert.strictEqual(K.cleanBan({ w: 9, at: 5, s: 5, lat: 5 }), null); assert.strictEqual(K.cleanBan({ w: 1, at: NaN, s: 5, lat: 5 }), null); assert.strictEqual(K.cleanBan({ w: 1, at: 5, rip: 0, h: 13 }), null); assert.strictEqual(K.cleanBan({ w: 1, at: 5, rip: -1, h: 3 }), null);
+  const r = K.makeRace(3, 1), R = K.runRace(r), bs = [{ type: 'fuku', combos: [String(R.order[0])], unit: 100 }, { type: 'fuku', combos: [String(R.order[0])], unit: 100 }], z = K.settle(bs, R, [0]); assert.strictEqual(z.stake, 200); assert(z.lines[0].rip && !z.lines[0].back && z.lines[1].back > 0 && z.back === z.lines[1].back, '破った馬券は払い戻しなし');
 }
 console.log('OK: レース計算');

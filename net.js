@@ -1,7 +1,7 @@
 /* 端末どうしを直接つなぐ(WebRTC / PeerJS)。4桁の合言葉で部屋を探し、ホスト1人に参加者がつながる。
    中身の意味は知らず、届いたものを渡すだけ。検査は room.js の側で行う。 */
 (function () {
-  const PROTO = 4; // 通信の形か engine.js の計算を変えたら上げる。版が違う人どうしはつながせない
+  const PROTO = 5; // 通信の形か engine.js の計算を変えたら上げる。版が違う人どうしはつながせない
   const PREFIX = 'keiba-wani-v1-', JOIN = 20000, SILENCE = 15000, GIVEUP = 180000;
   let lib = null;
   const load = () => window.Peer ? Promise.resolve() : (lib = lib || new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'lib/peerjs.min.js'; s.onload = ok; s.onerror = () => { lib = null; s.remove(); ng(); }; document.head.append(s); }));

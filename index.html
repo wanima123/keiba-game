@@ -120,6 +120,10 @@ table{border-collapse:collapse;width:100%;font-size:15px}th{font-size:13px;font-
 #bets{flex:none}.pt4{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;padding:0 10px 6px}.pt4 button{--c:#dceaf8;--t:#174a84;display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:1px 4px;padding:3px 5px;border-radius:9px;background:var(--turf);text-align:left;line-height:1.2;border:2px solid transparent}.pt4 .ch{width:22px;height:22px}.pt4 span{display:contents}.pt4 b{grid-area:2/1/3/3;font-size:11px;letter-spacing:-.05em;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt4 small{grid-area:1/2;font-size:10.5px;letter-spacing:-.04em;font-weight:900;border-radius:4px;padding:0 3px;width:max-content;max-width:100%;white-space:nowrap;background:var(--c);color:var(--t)}.pt4 .k3,.pt4 .kw,.pt4 .kl{animation:none;opacity:1}.pt4 .kw{background:var(--turf)}.pt4 button[aria-pressed=true]{background:#fff;color:var(--turf);border-color:#ffc04a}
 @media (orientation:landscape) and (max-height:560px){.pt4{grid-auto-flow:row;grid-template-columns:1fr 1fr;padding-top:6px}}
 .ob4{border:1px solid var(--line);border-radius:12px;padding:0 10px;margin-bottom:8px}.ob4 summary{display:flex;align-items:center;gap:10px;min-height:60px;cursor:pointer;list-style:none}.ob4 summary::-webkit-details-marker{display:none}.ob4 summary span{flex:1}.ob4 summary b{display:block;font-weight:900}.ob4 summary small{font-size:13px;color:var(--sub)}.ob4 summary::after{content:"";width:9px;height:9px;border:solid var(--turf);border-width:0 3px 3px 0;transform:rotate(45deg);margin:0 6px 5px}.ob4[open] summary::after{transform:rotate(-135deg);margin-bottom:-5px}
+.bd{position:relative}.rp{position:absolute;right:6px;top:5px;min-height:30px;min-width:52px;border-radius:8px;border:1.5px dashed var(--red);color:var(--red);font-weight:900;font-size:13px;background:#fffdf4}.rp::after{content:"";position:absolute;inset:-7px -4px}.rp:disabled{display:none}.bk1.torn{clip-path:polygon(0 0,46% 0,43% 18%,48% 34%,42% 52%,47% 70%,43% 100%,0 100%,0 0,51% 0,100% 0,100% 100%,48% 100%,52% 70%,47% 52%,53% 34%,48% 18%,51% 0)}
+.rl{font-weight:900}.tb1 .rh{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}.rh button{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:9px;padding:0 7px;font-size:12px;font-weight:700;text-align:left;letter-spacing:-.04em}.rh button[aria-pressed=true]{border-color:var(--red);background:#fff0f0;box-shadow:0 0 0 1px var(--red)}
+.ld4{font-weight:700;margin:0 0 14px}.hw4{border:1px solid var(--line);border-radius:12px;margin-bottom:8px}.hw4 summary{display:flex;justify-content:space-between;align-items:center;min-height:54px;padding:0 14px;font-weight:900;font-size:18px;cursor:pointer;list-style:none}.hw4 summary::-webkit-details-marker{display:none}.hw4 summary::after{content:"";width:9px;height:9px;border:solid var(--turf);border-width:0 3px 3px 0;transform:rotate(45deg);margin-bottom:5px}.hw4[open] summary::after{transform:rotate(-135deg);margin-bottom:-5px}.hw4>div{padding:0 14px 12px}.hw4 p{margin:4px 0 8px;font-size:15px}
+.st4{margin:0;padding:0;list-style:none;counter-reset:n}.st4 li{counter-increment:n;position:relative;padding:0 0 12px 40px;font-size:15px}.st4 li::before{content:counter(n);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--turf);color:#fff;font-weight:900;display:grid;place-items:center}.st4 b{display:block;font-weight:900;font-size:16px}.dl4{margin:0 0 8px}.dl4 div{padding:7px 0;border-top:1px solid var(--line)}.dl4 dt{font-weight:900;color:var(--turf)}.dl4 dd{margin:0;font-size:15px}
 .seg.m2{grid-template-columns:1fr 1fr}.ud{margin:-4px 0 14px}
 #ban{position:absolute;left:10px;bottom:72px;z-index:3;touch-action:none;width:84px;color:#fff;font-size:10.5px;letter-spacing:-.04em;white-space:nowrap;font-weight:900;line-height:1.2;text-shadow:0 1px 3px #000,0 0 6px #000}#ban svg{display:block;width:62px;height:62px;margin:0 auto 2px;padding:7px;border-radius:50%;background:#083d26d9;border:3px solid #ffd91a;box-shadow:0 3px 10px #0008}#ban:not(:disabled) svg{animation:bn 1s infinite alternate ease-in-out}#ban.grab svg{animation:none!important;background:none;border-color:transparent;box-shadow:none;transform-origin:50% 50%}#ban:disabled{opacity:.45}@keyframes bn{to{box-shadow:0 3px 10px #0008,0 0 0 7px #ffd91a55}}
 #boom{position:absolute;left:0;right:0;top:34%;text-align:center;font:400 clamp(30px,10.500vw,54px)/1.1 "Dela Gothic One","Hiragino Sans",sans-serif;color:#ffe11a;-webkit-text-stroke:7px #3a2600;paint-order:stroke fill;pointer-events:none;opacity:0;z-index:2}#boom.sm{font-size:clamp(20px,6.4vw,34px)}#boom.rd{color:#fff;-webkit-text-stroke-color:#b5101b}#boom.dk{color:#dfe6ef;-webkit-text-stroke-color:#1b222c}#boom.go4{animation:bm 1.5s both}@keyframes bm{0%{opacity:0;transform:scale(2.2) rotate(-6deg)}14%{opacity:1;transform:scale(1) rotate(-4deg)}75%{opacity:1;transform:scale(1.04) rotate(-4deg)}100%{opacity:0;transform:scale(1.1) rotate(-4deg)}}
@@ -132,13 +136,13 @@ table{border-collapse:collapse;width:100%;font-size:15px}th{font-size:13px;font-
 .vs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:212px;overflow-y:auto}.vs button{border:1px solid #9cbfa8;border-radius:9px;font-size:14px;font-weight:700;padding:4px 6px;overflow-wrap:anywhere}.vs button[aria-pressed=true]{background:var(--turf);color:#fff;border-color:var(--turf)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="engine.js?v=19"></script>
-<script src="race3d.js?v=19"></script>
-<script src="art.js?v=19"></script>
-<script src="sound.js?v=19"></script>
-<script src="voice/index.js?v=19"></script>
-<script src="voice.js?v=19"></script>
-<script src="room.js?v=19"></script>
-<script src="net.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="engine.js?v=21"></script>
+<script src="race3d.js?v=21"></script>
+<script src="art.js?v=21"></script>
+<script src="sound.js?v=21"></script>
+<script src="voice/index.js?v=21"></script>
+<script src="voice.js?v=21"></script>
+<script src="room.js?v=21"></script>
+<script src="net.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body></html>

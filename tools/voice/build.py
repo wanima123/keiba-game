@@ -18,7 +18,7 @@ F.update({'day1':'晴れ渡る晴天の中、','day2':'雲ひとつない青空�
 for n in range(1,13):F[f'R{n}']=f'第{n}レース。'
 for d in (1000,1200,1400,1500,1600,1800,2000,2200,2400,2500):F[f'T{d}']=f'しば、{d}メートル。'
 for d in (1000,1200,1400,1600,1700,1800):F[f'D{d}']=f'ダート、{d}メートル。'
-F.update({'wolf':'こうほうから、おおかみが迫っている！','eaten':'おおかみにつかまった！','banana':'バナナが、投げ込まれた！','slip':'バナナで滑った！','quake':'地震だ！ぜんば、らくば！'}) # アルティメットモード
+F.update({'wolf':'こうほうから、おおかみが迫っている！','eaten':'おおかみにつかまった！','banana':'バナナが、投げ込まれた！','slip':'バナナで滑った！','quake':'地震だ！ぜんば、らくば！','gatex':'ゲートが、あかない！','met':'空から、いんせきだ！','boom2':'にとうが、いんせきに巻き込まれた！','boom3':'さんとうが、いんせきに巻き込まれた！','pit':'穴に落ちた！','foot':'騎手が、自分の足で走り出した！','boost':'きゅうかそく！','bump':'後ろの馬も、巻き込まれた！'}) # アルティメットモード
 # 払戻金の場内アナウンス。金額は「千・百・十」の部品をつなぐ。最後の部品だけ「円」まで一息で言う
 F.update({'kaku':'確定いたしました。','oshi':'はらいもどしきんを、おしらせいたします。','owari':'以上で、ございます。','ytan':'たんしょう。','yfuku':'ふくしょう。','ywaku':'わくれん。','yuren':'うまれん。','ywide':'ワイド。','yutan':'うまたん。','yfuku3':'さんれんぷく。','ytan3':'さんれんたん。','man':'まん、','myen':'まんえん。'})
 Q=['','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];HY=['','ひゃく','にひゃく','さんびゃく','よんひゃく','ごひゃく','ろっぴゃく','ななひゃく','はっぴゃく','きゅうひゃく'];SE=['','せん','にせん','さんぜん','よんせん','ごせん','ろくせん','ななせん','はっせん','きゅうせん']
@@ -31,7 +31,7 @@ for n in range(4,31):F[f'b{n}']=shin(n)+'。'
 #   KOKORO=/path python tools/voice/build.py [分担番号 全体数]      馬名の部品を voice/ に作る(作成済みは飛ばす)
 #   KOKORO=/path python tools/voice/build.py index                  位置の一覧 voice/index.js をまとめる
 OUT=ROOT+'/voice';os.makedirs(OUT,exist_ok=True);SR=24000;GAP=.15
-HOT={'wolf','eaten','banana','slip','quake','start','str','r200','chg','narab','epi1',*(f'epi{i}' for i in range(6,13)),'todoku'}
+HOT={'gatex','met','boom2','boom3','pit','foot','boost','bump','wolf','eaten','banana','slip','quake','start','str','r200','chg','narab','epi1',*(f'epi{i}' for i in range(6,13)),'todoku'}
 def load(): # 前に作った一覧。作り直していない分はここから引き継ぐ(決まり文句を直すときは voice/fix.mp3 を消してから作る)
     try: return json.loads(open(OUT+'/index.js').read().split('.exports=',1)[1].rsplit(';',1)[0])['clips']
     except Exception: return {}
