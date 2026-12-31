@@ -32,10 +32,15 @@
   }
   function lobby() {
     if (nav[0] === 'solo') solo(); else if (nav[0] === 'multi') multi(); else {
-      app.innerHTML = hero(`<div class="modes"><button id="solo"><b>ひとりで遊ぶ</b>CPU 3人と対戦</button><button id="multi"><b>みんなで遊ぶ</b>合言葉で集まって、最大4人</button></div>${S.career.races ? '<button class="sec" id="rec">これまでの成績</button>' : ''}`);
-      $('#solo').onclick = () => goto('solo'); $('#multi').onclick = () => { netErr = ''; goto('multi'); }; if ($('#rec')) $('#rec').onclick = () => goto('career');
+      app.innerHTML = hero(`<div class="modes"><button id="solo"><b>ひとりで遊ぶ</b>CPU 3人と対戦</button><button id="multi"><b>みんなで遊ぶ</b>合言葉で集まって、最大4人</button></div><button class="sec" id="vt">実況の声を試す</button><p class="fine" id="vm" role="status" hidden></p>${S.career.races ? '<button class="sec" id="rec">これまでの成績</button>' : ''}`);
+      $('#vt').onclick = voiceTest; $('#solo').onclick = () => goto('solo'); $('#multi').onclick = () => { netErr = ''; goto('multi'); }; if ($('#rec')) $('#rec').onclick = () => goto('career');
     }
     demo();
+  }
+  function voiceTest() {
+    const m = $('#vm'), t = x => { if (m.isConnected) m.textContent = x; }; m.hidden = false; if (!vo.can()) return t('このブラウザには読み上げの機能がありません。SafariかChromeで開いてください。');
+    if (!snd.on) { snd.toggle(); const b = $('.snd'); if (b) b.outerHTML = sndBtn(); } if (!vo.on) vo.toggle(); t('話しています…');
+    vo.test((ok, name, why) => t(ok ? `読み上げは動きました${name ? `（声：${name}）` : ''}。聞こえないときは、消音モードを切り、話している間に音量を上げてください。` : `声を出せませんでした（理由：${why || '不明'}）。この表示を教えてください。`));
   }
   const segN = () => `<b>レース数</b><div class="seg" id="ns">${[3, 5, 8, 12].map(n => `<button data-n="${n}" aria-pressed="${n === S.n}">${n}</button>`).join('')}</div>`;
   function solo() {

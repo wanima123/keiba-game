@@ -45,27 +45,41 @@
   }
   if (typeof module !== 'undefined') { module.exports = { Caster }; return; }
 
-  const KEY = 'keiba-voice', sy = root.speechSynthesis, U = root.SpeechSynthesisUtterance; let on = true, ready = false, voice = null, until = 0, cur = null, timer = 0;
+  const KEY = 'keiba-voice', sy = root.speechSynthesis, U = root.SpeechSynthesisUtterance; let on = true, voice = null, until = 0, cur = null, timer = 0;
   try { on = localStorage.getItem(KEY) !== '0'; } catch (e) { }
   function find() { // 日本語の声のうち、自然なものを選ぶ
     if (!sy) return; const good = [/Otoya|Hattori|Keita/i, /O-?ren|Kyoko|Nanami|Google/i], bad = /Eddy|Flo|Grand|Reed|Rocko|Sandy|Shelley/i, pt = v => (/enhanced|premium|natural|拡張|プレミアム/i.test(v.name + v.voiceURI) ? 4 : 0) + (good[0].test(v.name) ? 3 : good[1].test(v.name) ? 2 : 0) - (bad.test(v.name) ? 5 : 0);
     voice = sy.getVoices().filter(v => /^ja/i.test(v.lang)).sort((a, b) => pt(b) - pt(a))[0] || null;
   }
-  if (sy) { find(); sy.addEventListener?.('voiceschanged', find); }
-  const can = () => !!(sy && U), use = () => on && can() && ready && root.KeibaSound.on && document.visibilityState === 'visible' && !(sy.getVoices().length && !voice);
-  function unlock() { if (ready || !can()) return; try { const u = new U(' '); u.volume = 0; u.lang = 'ja-JP'; sy.speak(u); ready = true; } catch (e) { } } // iPhoneは、指で触れた瞬間に一度話させないと使えない
-  addEventListener('click', unlock, { capture: true }); addEventListener('touchend', unlock, { capture: true, passive: true });
+  if (sy) { find(); if (sy.addEventListener) sy.addEventListener('voiceschanged', find); else sy.onvoiceschanged = find; }
+  // 声の一覧は遅れて届くことがあり、届いた合図が来ない端末もある。見つかるまで毎回探す。見つからなくても、言語の指定だけで話させてみる
+  const can = () => !!(sy && U), use = () => on && can() && root.KeibaSound.on && document.visibilityState === 'visible';
+  let started = false, plain = false; const info = { err: '' };
+  function make(text, hot = 0) {
+    if (!voice) find(); const u = new U(text); u.lang = 'ja-JP'; if (voice && !plain) u.voice = voice; u.rate = [1.2, 1.32, 1.42][hot]; u.pitch = [1, 1.12, 1.25][hot]; u.volume = 1; return u;
+  }
+  /* iPhoneは、指で触れた瞬間に一度話させないと使えない。実際に話し始めたと分かるまで、押すたびに試す */
+  function unlock() { if (started || !use() || sy.speaking || cur) return; try { const u = new U(' '); u.volume = 0; u.lang = 'ja-JP'; sy.speak(u); } catch (e) { } }
+  addEventListener('click', unlock, { capture: true });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') Voice.stop(); });
+  function fire(text, hot, again, done) {
+    const was = sy.speaking || sy.pending, u = make(text, hot), est = 450 + text.length * 135 / u.rate; clearTimeout(timer); clearTimeout(watch); cur = u; if (was) sy.cancel(); if (sy.paused) sy.resume(); let begun = false;
+    until = performance.now() + est * 1.8;
+    u.onstart = () => { begun = started = true; info.err = ''; if (cur === u) clearTimeout(watch); };
+    u.onend = () => { if (cur === u) { cur = null; until = performance.now() + 220; clearTimeout(watch); done?.(begun); } };
+    u.onerror = e => { if (cur !== u) return; info.err = e.error || 'error'; if (again && info.err !== 'not-allowed') { plain = true; return fire(text, hot, false, done); } cur = null; until = performance.now() + est; clearTimeout(watch); done?.(false); };
+    const go = () => { if (cur !== u) return; sy.speak(u); watch = setTimeout(() => { // 話し始めないときは、声の指定を外して一度だけやり直す
+      if (cur !== u || begun || sy.speaking && !again) return; if (again) { plain = true; sy.cancel(); return fire(text, hot, false, done); } info.err = 'no-start'; cur = null; done?.(false); }, 1300); };
+    if (was) timer = setTimeout(go, 130); else go(); // 取り消した直後だと話し始めない端末がある
+  }
+  let watch = 0;
   const Voice = {
     can, get on() { return on; }, toggle() { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { } if (!on) Voice.stop(); return on; },
     get busy() { return performance.now() < until; }, get talking() { return !!cur && Voice.busy; },
-    say(text, o = {}) {
-      const hot = o.hot || 0, rate = [1.2, 1.32, 1.42][hot], est = 450 + text.length * 135 / rate; until = performance.now() + est; if (o.mute || !use()) return;
-      const u = new U(text.replace(/(\d+)R/, '第$1レース')); u.lang = 'ja-JP'; if (voice) u.voice = voice; u.rate = rate; u.pitch = [1, 1.12, 1.25][hot]; u.volume = 1; const was = sy.speaking || sy.pending; clearTimeout(timer); if (was) sy.cancel(); cur = u;
-      until += est * .8; u.onend = u.onerror = () => { if (cur === u) { cur = null; until = performance.now() + 220; } }; // 終わりの合図が来ない端末でも、時間が来たら次へ進む
-      timer = setTimeout(() => { if (cur === u) sy.speak(u); }, was ? 70 : 0); // 取り消した直後だと話し始めない端末がある
-    },
-    stop() { clearTimeout(timer); cur = null; until = 0; if (can() && (sy.speaking || sy.pending)) sy.cancel(); }
+    say(text, o = {}) { const hot = o.hot || 0; until = performance.now() + 450 + text.length * 135 / [1.2, 1.32, 1.42][hot]; if (!o.mute && use()) fire(text.replace(/(\d+)R/, '第$1レース'), hot, true); },
+    /* 「声を試す」: 押した瞬間に話し、結果を done(話せたか, 声の名前, 理由) で返す */
+    test(done) { Voice.stop(); plain = false; fire('さあ直線！先頭はニドネキング！', 1, true, okd => done(okd, voice && !plain ? voice.name : '', info.err)); },
+    stop() { clearTimeout(timer); clearTimeout(watch); cur = null; until = 0; if (can() && (sy.speaking || sy.pending)) sy.cancel(); }
   };
   root.KeibaVoice = Voice; root.KeibaCaster = Caster;
 })(typeof window !== 'undefined' ? window : globalThis);
