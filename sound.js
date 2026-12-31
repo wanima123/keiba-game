@@ -2,12 +2,12 @@
    音が使えない端末や、まだ一度も画面に触れていないときは、何も鳴らさずに進む。 */
 (function () {
   const KEY = 'keiba-sound', AC = window.AudioContext || window.webkitAudioContext;
-  let on = true, c = null, vox, out, crowd, muf, noise, thud = [], step = [], beat = 0, last = 0, live = false, roar = 0;
+  let on = true, c = null, out, crowd, muf, noise, thud = [], step = [], beat = 0, last = 0, live = false, roar = 0;
   try { on = localStorage.getItem(KEY) !== '0'; } catch (e) { }
   const ok = () => on && c && c.state === 'running', clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
   function make() {
-    if (c || !AC) return; c = new AC(); const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; out = c.createGain(); out.gain.value = on ? .8 : 0; out.connect(comp); comp.connect(c.destination); vox = c.createGain(); vox.gain.value = 1.5; vox.connect(out);
+    if (c || !AC) return; c = new AC(); const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; out = c.createGain(); out.gain.value = on ? .8 : 0; out.connect(comp); comp.connect(c.destination);
     const sr = c.sampleRate, buf = (sec, f) => { const b = c.createBuffer(1, sr * sec | 0, sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = f(i / sr, i); return b; };
     noise = buf(3, () => Math.random() * 2 - 1);
     for (let k = 0; k < 4; k++) { let lp = 0, ph = 0; thud.push(buf(.16, t => { lp += ((Math.random() * 2 - 1) - lp) * .16; ph += 2 * Math.PI * (70 + 130 * Math.exp(-t * 45) + k * 7) / sr; return (Math.sin(ph) * .75 * Math.exp(-t * 34) + lp * 1.5 * Math.exp(-t * 48)) * Math.min(1, t * 900); })); }
@@ -33,7 +33,7 @@
   const to = (p, v, s) => p.setTargetAtTime(v, c.currentTime, s);
 
   const api = {
-    get on() { return on; }, get ctx() { return c; }, get voiceOut() { return vox; },
+    get on() { return on; }, get ctx() { return c; },
     toggle() { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { } unlock(); if (c) to(out.gain, on ? .8 : 0, .02); return on; },
     /* 発走前のファンファーレ(約3.2秒) */
     fanfare() { const q = .135; [[65, 0, 1], [65, 1, 1], [70, 2, 2], [69, 4, 1], [70, 5, 1], [74, 6, 3], [72, 9, 1], [70, 10, 2], [75, 12, 2], [74, 14, 1], [75, 15, 1], [77, 16, 7]].forEach(([n, a, l]) => { brass(n, a * q, l * q * .94, .13); brass(n - (n > 73 ? 4 : 5), a * q, l * q * .94, .07); }); [[46, 0, 5.6], [51, 6, 5.6], [53, 12, 3.7], [46, 16, 7]].forEach(([n, a, l]) => brass(n, a * q, l * q, .1)); for (const a of [0, 6, 12, 16]) hit(thud[0], .8, .6, a * q); },

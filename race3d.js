@@ -236,7 +236,7 @@
     /* ---- アルティメットモードの見た目。すべてレースの時計 t だけから決めるので、途中で結果が差し替わっても食い違わない ---- */
     mishap(h, i) { // 滑る・落馬・狼。h.R は騎手だけの部品
       const e = K.stateAt(this.res, i, this.t), R = h.R, B = h.B; R.visible = B.visible = h.G.visible = true; B.position.x = B.position.z = 0; h.sh.visible = true; R.position.set(.2, 2 + B.position.y, 0); R.rotation.set(h.lean, 0, B.rotation.z); if (h.run) h.run.visible = false;
-      if (!e && K.onFoot(this.res, i, this.t)) return this.runner(h, i); if (!e) return;
+      const run = K.onFoot(this.res, i, this.t); if (run) this.runner(h, i); if (!e) return; if (run) return this.runnerFall(h, i, e);
       const t = this.t - e.t0, d = e.t1 - e.t0, u = t / d, ss = K.ss, side = i % 2 ? 1 : -1;
       if (e.k === 'slip') { h.G.rotation.y += ss(0, .8, u) * Math.PI * 4 * side; this.pose(h, 1.2, .55); B.rotation.x = Math.sin(u * 14) * .16 * (1 - u); B.position.y = .25 * Math.abs(Math.sin(u * 9)) * (1 - u); R.position.y = 2 + B.position.y * 2.4; R.rotation.set(Math.sin(u * 19) * .5 * (1 - u), 0, .3 * Math.sin(u * 13) * (1 - u)); return; }
       if (e.k === 'bump') { const w = 1 - u; this.pose(h, 1.2 + t * 7, .7); B.rotation.z = -.42 * Math.sin(Math.PI * Math.min(1, u * 1.5)) ; B.rotation.x = Math.sin(t * 15) * .22 * w; B.position.y = .35 * Math.abs(Math.sin(t * 6)) * w; R.position.y = 2 + B.position.y * 1.7; R.position.x = .2 + .5 * Math.sin(Math.PI * u); R.rotation.set(Math.sin(t * 17) * .4 * w, 0, -.6 * Math.sin(Math.PI * u)); return; }
@@ -255,8 +255,17 @@
         G.add(new T3.Mesh(merge([[cap(.19, .42), col, [.05, 1.28, 0], [0, 0, -.22]], [new T3.CylinderGeometry(.205, .205, .12, 12), '#ffffff', [.05, 1.28, 0], [0, 0, -.22]], [S(.15), '#e9b78e', [.17, 1.78, 0]], [S(.175), col, [.15, 1.86, 0], [0, 0, 0], [1, .8, 1]], [new T3.BoxGeometry(.18, .03, .22), col, [.32, 1.83, 0]]]), this.mat));
         h.lg = [.1, -.1].map(z => { const g = limb([[cap(.09, .3), '#ffffff', [0, -.2, 0]]], z, .95), k = new T3.Group(); k.position.y = -.42; k.add(new T3.Mesh(merge([[cap(.07, .3), '#1a1a1a', [0, -.2, 0]], [new T3.BoxGeometry(.24, .09, .1), '#1a1a1a', [.06, -.42, 0]]]), this.mat)); g.add(k); g.k = k; return g; }); h.am = [.25, -.25].map(z => limb([[cap(.06, .24), col, [0, -.16, 0]], [cap(.05, .22), '#e9b78e', [.13, -.34, 0], [0, 0, 1.3]]], z, 1.52)); G.scale.setScalar(1.12); h.G.add(G);
       }
-      const q = this.x[i] / 1.15; h.run.visible = true; h.R.visible = false; h.run.position.y = .12 * Math.abs(Math.sin(q)); [0, 1].forEach(k => { const w = q + k * Math.PI; h.lg[k].rotation.z = .95 * Math.sin(w); h.lg[k].k.rotation.z = -1.25 * Math.max(0, Math.cos(w)) - .1; h.am[k].rotation.z = -.95 * Math.sin(w); });
+      const q = this.x[i] / 1.15, quick = K.isFast(this.res, i); h.run.visible = true; h.R.visible = false; h.run.position.set(0, 0, 0); h.run.rotation.set(0, 0, quick ? -.24 : 0); h.run.position.y = .12 * Math.abs(Math.sin(q)); [0, 1].forEach(k => { const w = q + k * Math.PI; h.lg[k].rotation.z = .95 * Math.sin(w); h.lg[k].k.rotation.z = -1.25 * Math.max(0, Math.cos(w)) - .1; h.am[k].rotation.z = -.95 * Math.sin(w); });
       h.B.visible = t < 5; h.B.position.x = -2.2 * t; h.B.position.z = 3.4 * t; h.B.rotation.y = 0; h.sh.visible = true;
+    }
+    /* 走っている騎手が、バナナや狼などにあったとき */
+    runnerFall(h, i, e) {
+      const G = h.run, t = this.t - e.t0, u = t / (e.t1 - e.t0), side = i % 2 ? 1 : -1; h.B.visible = false; G.rotation.set(0, 0, 0); G.position.set(0, 0, 0);
+      if (e.k === 'slip') { G.rotation.set(0, K.ss(0, .8, u) * Math.PI * 4 * side, .5 * Math.sin(Math.PI * u)); G.position.y = .3 * Math.abs(Math.sin(u * 9)) * (1 - u); }
+      else if (e.k === 'bump' || e.k === 'fall') { const d = K.ss(0, .16, u) * (1 - K.ss(.62, .9, u)); G.rotation.z = -1.45 * d; G.position.y = .2 * d; }
+      else if (e.k === 'eat') { G.visible = h.sh.visible = t < .7; h.tag.visible = false; }
+      else if (e.k === 'met') { const k = t / 2.6; h.tag.visible = h.sh.visible = false; G.visible = k < 1; G.position.set(-24 * k, 52 * k, side * 16 * k); G.rotation.set(t * 7, 0, t * 9); }
+      else if (e.k === 'pit') { const k = Math.min(1, t / 1.15); h.tag.visible = h.sh.visible = false; G.visible = k < 1; G.position.set(.6 * k, -4.6 * k * k + .9 * Math.sin(k * 3.1), 0); G.rotation.z = -.5 * k; }
     }
     actor(k) { // 狼、バナナ、土煙の形
       const G = new T3.Group(), S = (a, b, d) => { const g = new T3.SphereGeometry(1, 12, 9); g.scale(a, b, d); return g; }, put = p => { const m = new T3.Mesh(merge(p), this.mat); G.add(m); return m; };
@@ -294,6 +303,9 @@
         else if (e.k === 'boom') { set(get('crater', 'crater'), e.s, e.lat); const u = (t - e.t) / 1.1; if (u < 1) { const o = get('flash', 'flash'); set(o, e.s, e.lat); o.m.scale.setScalar(1 + 6.5 * Math.sqrt(u)); o.m.material.opacity = (1 - u) * .85; o.q.scale.setScalar(1 + 15 * u); o.q.material.opacity = 1 - u; } puff('dust', e.s, e.lat, (t - e.t) / 4, 2.7); e.is.forEach((i, n) => { const w = t - e.t - 2.6 - n * .35; if (w < 0 || w > 1.1) return; const o = get('star' + i, 'star'), a = set(o, K.pos(this.race, this.res, i, e.t) - 24, K.latAt(this.res, i, e.t) + (i % 2 ? 16 : -16), 54); o.lookAt(this.cam.position); o.rotateZ(w * 2); o.scale.setScalar(3.4 * Math.sin(Math.PI * w / 1.1)); }); }
         else if (e.k === 'pit') { set(get('hole', 'hole'), e.s + .5, e.lat); puff('pit', e.s + .5, e.lat, (t - e.t) / 1.6, .7); }
         else if (e.k === 'gate') { if (this.lead < 160) set(get('door', 'door'), 1.75, 2 + e.i * GW); }
+        else if (e.k === 'foot' && e.fast && alive(e.i) && t < this.res.T[e.i] + 1.5) { // 俊足の騎手: 砂ぼこりと光の筋
+          const o = get('swift' + e.i, 'aura'), w = t - e.t; set(o, X[e.i] - .7, this.lat[e.i]); o.b.forEach(m => { const q = (w * 3.4 + m.a * .37) % 1; m.position.set(-3 * q, .35 + (m.a % 5) * .38, ((m.a * 5) % 9 - 4) * .09); m.scale.x = .4 + q; m.material.opacity = .9 * (1 - q); }); puff('sw' + e.i + (w * 1.4 | 0), K.pos(this.race, this.res, e.i, e.t + (w * 1.4 | 0) / 1.4), this.lat[e.i], w * 1.4 % 1, .42);
+        }
         else if (e.k === 'rip' && e.ok && t < e.t + K.ULT.BT && alive(e.i)) { const o = get('aura' + e.w, 'aura'), w = t - e.t; set(o, X[e.i] - 1.6, this.lat[e.i]); o.b.forEach(m => { const q = (w * 2.6 + m.a * .37) % 1; m.position.set(-3.4 * q, .5 + (m.a % 5) * .42, ((m.a * 5) % 9 - 4) * .13); m.scale.x = .5 + q; m.material.opacity = .85 * (1 - q); }); }
         else if (e.k === 'eat') puff('eat', K.pos(this.race, this.res, e.i, e.t), K.latAt(this.res, e.i, e.t), (t - e.t) / 3.6, 2.1);
         else if (e.k === 'quake' && t < e.t + 3) this.h.forEach((h, i) => { if (alive(i)) puff('q' + i, X[i], this.lat[i], (t - e.t - .3) / 2, .8); });
