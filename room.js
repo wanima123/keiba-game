@@ -64,7 +64,7 @@
       const kind = K.CPUS.some(c => c.kind === s.kind) ? s.kind : '', start = Number.isInteger(s.start) && s.start >= 0 && s.start <= 1e12 ? s.start : -1; if (start < 0) return null;
       const bets = m.phase === 'race' ? K.cleanBets(s.bets, start) : []; if (!bets) return null; seats.push({ name: cleanName(s.name), ch: kind ? 5 : cleanCh(s.ch), kind, start, ready: !!s.ready, on: !!s.on, left: !!s.left, bets });
     }
-    const bans = (Array.isArray(m.bans) ? m.bans.slice(0, SEATS * 4) : []).map(K.cleanBan); if (bans.some(b => !b)) return null;
+    const bans = (Array.isArray(m.bans) ? m.bans.slice(0, SEATS * 6) : []).map(K.cleanBan); if (bans.some(b => !b)) return null;
     return { ult: !!m.ult, lock: !!m.lock, bans, phase: m.phase, gid: m.gid, idx: m.idx, n: m.n, fill: !!m.fill, limit: cleanLim(m.limit), remain: Number.isFinite(m.remain) ? Math.min(LIM[1] * 1000, Math.max(0, m.remain)) : 0, seed: m.seed, you: m.you, seats };
   }
   const api = { LIM, cleanLim, Room, cleanView, cleanName, id, RACES, SEATS };

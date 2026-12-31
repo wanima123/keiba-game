@@ -137,11 +137,11 @@
      ふつうのレースの走りに、出来事を重ねる。race と、プレイヤーがしたことの一覧 acts だけから決まるので、
      全員が同じ一覧を持てば全員が同じ結果になる。途中で増えたら、最初から計算し直す(それより前の場面は変わらない)。
      仕組み: 馬ごとの時計 tau を遅らせたり速めたりすると、その分だけ走りが変わる。0.05秒ごとに位置と内外の位置を記録する。
-     acts: { w: 席, at: 時刻, s, lat } = バナナ(落ちる時刻、スタートからのm、内ラチからのm)。c: 1 が付いていれば人参
+     acts: { w: 席, at: 時刻, s, lat } = バナナ(落ちる時刻、スタートからのm、内ラチからのm)。c: 1 が付いていれば人参、c: 2 なら唐辛子
            { w: 席, at: 時刻, rip: 破る馬券の番号 }。効きめがあるか、どの馬が速くなるかは、その時に走っている馬からくじで決まる     cpu: バナナを投げるCPUの席 */
-  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.2, CAR: 1.3, CS: 2 };
+  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.2, CAR: 1.3, CS: 2, FS: 2, FR: 13 };
   /* プレイヤーが1レースにできる回数。kindOf でどれかを見分ける */
-  const MAXACT = { ban: 2, car: 1, rip: 1 }, kindOf = a => a.rip !== undefined ? 'rip' : a.c ? 'car' : 'ban', sameAct = (a, b) => a.w === b.w && a.at === b.at && kindOf(a) === kindOf(b);
+  const MAXACT = { ban: 2, car: 2, chi: 1, rip: 1 }, kindOf = a => a.rip !== undefined ? 'rip' : ['ban', 'car', 'chi'][a.c || 0], sameAct = (a, b) => a.w === b.w && a.at === b.at && kindOf(a) === kindOf(b);
   const at = (sim, A, i, t) => { const u = clamp(t / sim.H, 0, sim.n - 1), k = Math.min(sim.n - 2, Math.floor(u)), a = A[k * N + i]; return a + (A[(k + 1) * N + i] - a) * (u - k); };
   const OUT = { eat: '狼に襲われた', met: '隕石に巻き込まれた', pit: '穴に落ちた', gate: 'ゲートが開かなかった' }; // 競走中止になる出来事
   const ripRng = (race, a) => rng(race.seed * 7 + race.no * 613 + a.w * 97 + a.rip * 31 + Math.round(a.at * 100) * 13);
@@ -152,8 +152,8 @@
     const met = r() < P.met, mk = 2 + (r() < .5 ? 1 : 0), mi = r.int(1, 8), pit = r() < P.pit, stuck = r() < P.gate ? r.int(0, N - 1) : -1; let tm = met ? best * (.25 + .42 * r()) : Infinity; for (const z of [tq, tw]) if (Math.abs(tm - z) < 13) tm = z + 13;
     const up = race.horses.map(() => 4.2 + r() * 1.8), run = Array.from({ length: N * 6 }, () => r()), swift = Array.from({ length: N }, () => r() < P.fast), plan = cpu.map(w => ({ w, go: r() < .5, at: best * (.2 + .5 * r()), k: r.int(0, 4), dl: (r() - .5) * 13, gap: 4 + r() * 5 })).filter(p => p.go);
     const tau = Array(N).fill(0), rec = Array(N).fill(0), x = Array(N).fill(0), lat = race.horses.map((_, i) => 2 + i * ULT.GW), dead = Array(N).fill(false), foot = Array(N).fill(0), now = Array(N).fill(null), fl = bans.map(b => ({ ...b, live: true, down: false })), fast = rips.map(a => ({ ...a, i: -1 })), block = []; let n = 0, fin = 0, gone = [], shook = false, ate = false, fell = false, hole = false, end = 0, falls = 0;
-    for (const b of bans) log.push({ k: 'throw', t: b.at - ULT.FLY, at: b.at, w: b.w, s: b.s, lat: b.lat, ...(b.c ? { c: 1 } : {}) });
-    const eat2 = [], CT = ULT.CS * playK(race, b0); // 人参の効きめは、見ている人の時計で2秒
+    for (const b of bans) log.push({ k: 'throw', t: b.at - ULT.FLY, at: b.at, w: b.w, s: b.s, lat: b.lat, ...(b.c ? { c: b.c } : {}) });
+    const eat2 = [], fires = [], CT = ULT.CS * playK(race, b0); // 人参の効きめは、見ている人の時計で2秒
     const fall = (i, k, t, d) => { now[i] = { k, t0: t, t1: t + d }; st[i].push(now[i]); }, out = (i, k, t) => { dead[i] = true; gone.push(i); now[i] = null; st[i].push({ k, t0: t, t1: Infinity }); };
     const thrown = (i, t, d, p) => { if (!foot[i] && run[falls++ % run.length] < p) { foot[i] = swift[i] ? ULT.SWIFT : ULT.FOOT; rec[i] = 0; st[i].push({ k: 'foot', t0: t + d, t1: Infinity, fast: swift[i] }); log.push({ k: 'foot', t: t + d, i, fast: swift[i] }); } }; // 落ちた騎手が、馬に乗り直さず自分の足で走る
     if (stuck >= 0) { out(stuck, 'gate', 0); log.push({ k: 'gate', t: 0, i: stuck }); }
@@ -169,7 +169,7 @@
         const px = [...x];
         for (let i = 0; i < N; i++) {
           if (dead[i]) continue; const e = now[i]; let v = foot[i] || 1;
-          if (e) { const u = t - e.t0, z = e.t1 - t; if (z <= 0) now[i] = null; else if (e.k === 'slip') v = .35; else if (e.k === 'bump') v = .55; else v = Math.max(0, 1 - u / .5, 1 - z / .6); }
+          if (e) { const u = t - e.t0, z = e.t1 - t; if (z <= 0) now[i] = null; else if (e.k === 'slip') v = .35; else if (e.k === 'bump') v = .55; else if (e.k === 'burn') v = .7; else v = Math.max(0, 1 - u / .5, 1 - z / .6); }
           else { if (rec[i] > 0) { v *= 1.06; rec[i] -= .06 * H; } for (const a of fast) if (a.i === i && t >= a.at && t < a.at + ULT.BT) v *= ULT.BOOST; for (const a of eat2) if (a.i === i && t < a.t1) v *= ULT.CAR; } // 転んだ馬は少しだけ追い上げる。馬券を破った効きめは1.1倍
           tau[i] += v * H; x[i] = Math.max(px[i], base(race, b0, i, tau[i]));
           if (T[i] === Infinity && x[i] >= D) { T[i] = t - H + H * (D - px[i]) / Math.max(1e-6, x[i] - px[i]); fin++; }
@@ -177,13 +177,16 @@
         for (const b of fl) { // 落ちた所のそばにいる馬か、あとから踏んだ馬が滑る
           if (!b.live || t < b.at) continue; const first = !b.down; b.down = true; let hit = -1, near = 9;
           for (const i of order) { if (dead[i] || now[i] || T[i] < Infinity) continue; const dl = Math.abs(lat[i] - b.lat), dx = Math.abs(x[i] - b.s); if (dl < 1.2 && (px[i] < b.s && x[i] >= b.s || first && dx < 2.2) && dx + dl < near) { near = dx + dl; hit = i; } }
-          if (hit >= 0 && b.c) { b.live = false; eat2.push({ i: hit, t1: t + CT }); log.push({ k: 'carrot', t, i: hit, w: b.w, at: b.at, t1: t + CT }); }
+          if (hit >= 0 && b.c === 2) { b.live = false; fires.push({ i: hit, t0: t + .3, t1: t + CT * ULT.FS / ULT.CS, done: new Set() }); log.push({ k: 'chili', t, i: hit, w: b.w, at: b.at, t1: t + CT * ULT.FS / ULT.CS }); }
+          else if (hit >= 0 && b.c) { b.live = false; eat2.push({ i: hit, t1: t + CT }); log.push({ k: 'carrot', t, i: hit, w: b.w, at: b.at, t1: t + CT }); }
           else if (hit >= 0) { b.live = false; rec[hit] = .5; fall(hit, 'slip', t, 2); log.push({ k: 'slip', t, i: hit, w: b.w, at: b.at }); thrown(hit, t, 2, P.foot); }
         }
+        // 唐辛子を食べた馬は前へ炎を吐く。炎が届いた馬は、1回だけ熱がって少し遅れる
+        for (const f of fires) { if (t < f.t0 || t > f.t1 || dead[f.i] || now[f.i] || T[f.i] < Infinity) continue; for (const j of order) { const g = x[j] - x[f.i]; if (g < 1 || g > ULT.FR || f.done.has(j) || dead[j] || now[j] || T[j] < Infinity || Math.abs(lat[j] - lat[f.i]) > 1.7 + g * .12) continue; f.done.add(j); fall(j, 'burn', t, 1.6); log.push({ k: 'burn', t, i: j, j: f.i }); } }
         // 転んだ馬に、すぐ後ろの馬がぶつかる。ぶつかった馬にも、さらに後ろがぶつかる
-        for (const j of order) { const e = now[j]; if (!e || dead[j] || e.k === 'fall' || t - e.t0 > (e.k === 'slip' ? 1.3 : .6) || e.t0 === t) continue; for (const i of order) { if (i === j || dead[i] || now[i] || T[i] < Infinity || Math.abs(lat[i] - lat[j]) > (e.k === 'slip' ? 1.2 : .8)) continue; const g = x[j] - x[i]; if (g > 0 && g < 3.7) { fall(i, 'bump', t, 1.5); rec[i] = .3; log.push({ k: 'bump', t, i, j }); thrown(i, t, 1.5, P.foot * .4); } } }
+        for (const j of order) { const e = now[j]; if (!e || dead[j] || e.k === 'fall' || e.k === 'burn' || t - e.t0 > (e.k === 'slip' ? 1.3 : .6) || e.t0 === t) continue; for (const i of order) { if (i === j || dead[i] || now[i] || T[i] < Infinity || Math.abs(lat[i] - lat[j]) > (e.k === 'slip' ? 1.2 : .8)) continue; const g = x[j] - x[i]; if (g > 0 && g < 3.7) { fall(i, 'bump', t, 1.5); rec[i] = .3; log.push({ k: 'bump', t, i, j }); thrown(i, t, 1.5, P.foot * .4); } } }
       }
-      const ord = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]); lanes(ord, x, lat, D, n ? H : 0, block, i => now[i] && now[i].k !== 'fall' && t - now[i].t0 < .5); X.set(x, n * N); L.set(lat, n * N);
+      const ord = x.map((_, i) => i).filter(i => !dead[i]).sort((a, b) => x[b] - x[a]); lanes(ord, x, lat, D, n ? H : 0, block, i => now[i] && now[i].k !== 'fall' && now[i].k !== 'burn' && t - now[i].t0 < .5); X.set(x, n * N); L.set(lat, n * N);
       if (fin + gone.length === N && (end += H) > 14) { n++; break; }
     }
     const order = [...T.map((_, i) => i).filter(i => T[i] < Infinity).sort((a, b) => T[a] - T[b]), ...gone].map(i => i + 1);
@@ -222,10 +225,10 @@
   const goneBy = (res, i, t) => { const e = res.sim && res.sim.st[i].find(e => OUT[e.k] && t >= e.t0); return e ? e.k : ''; }, isGone = (res, i, t) => !!goneBy(res, i, t); // 競走中止になった馬
   const stateAt = (res, i, t) => res.sim ? res.sim.st[i].find(e => t >= e.t0 && t < e.t1 && e.k !== 'foot') || null : null, onFoot = (res, i, t) => !!res.sim && res.sim.st[i].some(e => e.k === 'foot' && t >= e.t0), isFast = (res, i) => !!res.sim && res.sim.st[i].some(e => e.fast);
   const FIN = res => res.fin || N; // ゴールする頭数
-  const r2 = (v, k) => Math.round(v * k) / k, cleanBan = b => { // バナナか人参か、馬券を破ったこと。おかしければ null
+  const r2 = (v, k) => Math.round(v * k) / k, cleanBan = b => { // バナナ、人参、唐辛子か、馬券を破ったこと。おかしければ null
     if (!b || !Number.isInteger(b.w) || b.w < 0 || b.w > 3 || !Number.isFinite(b.at) || b.at <= 0 || b.at >= 400) return null;
     if (b.rip !== undefined) return Number.isInteger(b.rip) && b.rip >= 0 && b.rip < 2000 ? { w: b.w, at: r2(b.at, 100), rip: b.rip } : null;
-    return [b.s, b.lat].every(Number.isFinite) && b.s >= 0 && b.s < 3000 ? { w: b.w, at: r2(b.at, 100), s: r2(b.s, 10), lat: r2(clamp(b.lat, 1, ULT.W - 1), 10), ...(b.c ? { c: 1 } : {}) } : null;
+    return [b.s, b.lat].every(Number.isFinite) && b.s >= 0 && b.s < 3000 ? { w: b.w, at: r2(b.at, 100), s: r2(b.s, 10), lat: r2(clamp(b.lat, 1, ULT.W - 1), 10), ...(b.c === 1 || b.c === 2 ? { c: b.c } : {}) } : null;
   };
   const torn = (acts, w) => (acts || []).filter(a => a.w === w && a.rip !== undefined).map(a => a.rip); // その人が破った馬券の番号
 
