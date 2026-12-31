@@ -11,6 +11,10 @@
 - 投票画面の手順と項目は即PATスマホ版に合わせる。ただしJRAのロゴ、名称、アイコン、ログイン画面は使わず、本物と見間違えない見た目を保つ。
 - 馬名、競馬場名は架空のものにする。
 
+- `room.js` は画面にも通信にも触れない。届いた内容は必ず `cleanBets` と `cleanView` で検査する。名前は `cleanName` を通してから表示する。
+- 通信の形か `engine.js` の計算を変えたら、`net.js` の `PROTO` を上げる。
+- jsファイルを変えたら、`index.html` の `?v=` の数字を全部そろえて上げる（古いファイルとの混在を防ぐ）。
+
 ## 確認
-- `engine.js` を変えたら `npm test`、画面を変えたら `npm run test:play`。
+- `engine.js` を変えたら `npm test`、画面を変えたら `npm run test:play`、対戦まわりを変えたら `npm run test:online`。
 - 見た目を変えたら、スマホ幅のスクリーンショットで確かめる。

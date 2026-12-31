@@ -5,7 +5,7 @@ const assert = require('assert'), path = require('path'), { chromium } = require
   const p = await b.newPage({ viewport: { width: 375, height: 720 }, hasTouch: true }), err = []; p.setDefaultTimeout(60000); p.on('pageerror', e => err.push(e.stack));
   await p.route(/jsdelivr.*three/, r => r.fulfill({ path: path.join(path.dirname(require.resolve('three')), 'three.min.js'), contentType: 'text/javascript' })); await p.route(/fonts\.g/, r => r.abort());
   const g = x => p.click(`[data-g="${x}"]`), c = s => p.click(s), S = () => p.evaluate(() => JSON.parse(localStorage['keiba-game-v1']));
-  await p.goto('http://localhost:8123/'); await c('[data-n="3"]'); await c('#start');
+  await p.goto('http://localhost:8123/'); await c('#solo'); await c('[data-n="3"]'); await c('#start');
   for (let i = 0; i < 3; i++) {
     // 通常投票: 馬連ながし 1−2,3 を300円ずつ
     await c('[data-p="place:n"]'); await g('race:n'); await g('type'); await g('uren'); await g('a'); await c('[data-h="1"]'); assert(await p.isDisabled('[data-h="1"]'), '軸は相手に選べない');
@@ -19,6 +19,6 @@ const assert = require('assert'), path = require('path'), { chromium } = require
     s.players.forEach((x, k) => assert.strictEqual(x.bal, before[k] - (k ? s.rec[k].stake : 0) + s.rec[k].back, '残高'));
     await p.reload(); await p.waitForSelector('#nx'); assert.deepStrictEqual((await S()).players.map(x => x.bal), s.players.map(x => x.bal), '再読み込みで二重に払わない'); await c('#nx');
   }
-  await c('#again'); await p.waitForSelector('#start'); assert.strictEqual((await S()).career.m, 1); assert.deepStrictEqual(err, []);
+  await c('#again'); await p.waitForSelector('#solo'); assert.strictEqual((await S()).career.m, 1); assert.deepStrictEqual(err, []);
   await b.close(); srv.close(); console.log('OK: 通しプレイ');
 })().catch(e => { console.error(e); process.exit(1); });

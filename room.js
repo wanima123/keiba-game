@@ -1,0 +1,65 @@
+/* みんなで遊ぶときの部屋。ホストの端末だけが持つ「正しい状態」で、画面にも通信にも触れない。
+   ほかの人から届いた内容は信用せず、ここで必ず検査する。 */
+(function (root) {
+  const K = typeof module !== 'undefined' ? require('./engine.js') : root.Keiba;
+  const SEATS = 4, GRACE = 30000, RACES = [3, 5, 8, 12];
+  const cleanName = s => (typeof s === 'string' ? s : '').normalize('NFKC').replace(/[<>&"'`\\\p{C}]/gu, '').trim().slice(0, 8) || 'プレイヤー';
+  const id = () => Math.random().toString(36).slice(2, 10);
+
+  class Room {
+    constructor(saved) { this.g = saved || { v: 1, gid: id(), phase: 'room', n: 5, fill: true, seed: 0, idx: 0, seats: [] }; }
+    get key() { return this.g.gid + ':' + this.g.idx; }
+    seat(cid) { return this.g.seats.find(s => s.cid === cid && !s.kind); }
+    humans() { return this.g.seats.filter(s => !s.kind); }
+
+    /* 入室。戻り値は断る理由(なければ '') */
+    hello(cid, name) {
+      if (typeof cid !== 'string' || !/^[\w-]{6,40}$/.test(cid)) return 'bad';
+      const s = this.seat(cid); if (s) { s.on = true; s.left = false; s.off = 0; return ''; }
+      if (this.g.phase !== 'room') return 'playing'; if (this.humans().length >= SEATS) return 'full';
+      let nm = cleanName(name); for (let k = 2; this.g.seats.some(x => x.name === nm); k++) nm = cleanName(name).slice(0, 7) + k;
+      this.g.seats.push({ cid, name: nm, kind: '', bal: 0, start: 0, ready: false, on: true, left: false, off: 0, bets: [] }); return '';
+    }
+    offline(cid, now) { const s = this.seat(cid); if (s && s.on) { s.on = false; s.off = now; } }
+    leave(cid) { const s = this.seat(cid); if (!s) return; if (this.g.phase === 'room') this.g.seats = this.g.seats.filter(x => x !== s); else { s.on = false; s.left = true; } this.check(); }
+    setup(n, fill) { if (this.g.phase !== 'room') return; if (RACES.includes(n)) this.g.n = n; this.g.fill = !!fill; }
+
+    start(seed) {
+      const g = this.g; if (g.phase !== 'room') return false; g.seats = g.seats.filter(s => s.on); if (g.seats.length < 2) return false;
+      if (g.fill) for (const c of K.CPUS) if (g.seats.length < SEATS) g.seats.push({ cid: '', name: c.name, kind: c.kind, on: true });
+      g.gid = id(); g.seed = seed; g.idx = 0; const m = g.n * 10000; g.seats.forEach(s => { s.bal = m; }); this._deal(); return true;
+    }
+    _deal() { const g = this.g; g.phase = 'bet'; g.seats.forEach(s => { s.start = s.bal; s.bets = []; s.left = !!s.left; s.ready = !!s.kind || s.start < 100; }); } // 所持金が尽きた人は観戦なので待たない
+    bets(cid, key, list) { const s = this.seat(cid); if (!s || this.g.phase !== 'bet' || key !== this.key) return false; const b = K.cleanBets(list, s.start); if (!b) return false; s.bets = b; return true; }
+    ready(cid, key, phase, v) { const s = this.seat(cid); if (!s || phase !== this.g.phase || key !== this.key) return; s.ready = !!v || (phase === 'bet' && s.start < 100); this.check(); }
+    /* 全員そろったら次へ。切れて30秒たった人と、抜けた人は待たない */
+    check(now = Date.now(), force) {
+      const g = this.g; if (g.phase === 'room') { const n = g.seats.length; g.seats = g.seats.filter(s => s.on || now - s.off < GRACE); return g.seats.length !== n; }
+      const h = this.humans(); if (!force && !h.every(s => s.ready || s.left || (!s.on && now - s.off > GRACE))) return false; if (!h.some(s => s.on)) return false;
+      if (g.phase === 'bet') {
+        const race = K.makeRace(g.seed, g.idx + 1), res = K.runRace(race);
+        g.seats.forEach((s, i) => { if (s.kind) s.bets = s.start >= 100 ? K.cpuBets(race, s.kind, s.start, g.n - g.idx, i) : []; const z = K.settle(s.bets, res); s.next = s.start - z.stake + z.back; s.ready = !!s.kind; }); g.phase = 'race'; return true;
+      }
+      if (g.idx + 1 >= g.n) return false; g.idx++; g.seats.forEach(s => { s.bal = s.next; }); this._deal(); return true;
+    }
+    reopen() { const g = this.g; if (g.phase !== 'race' || g.idx + 1 < g.n) return; g.phase = 'room'; g.seats = this.humans().filter(s => s.on && !s.left); g.seats.forEach(s => { s.ready = false; }); }
+
+    /* その人に見せる状態。ほかの人の馬券は、レースが始まるまで送らない */
+    view(cid) {
+      const g = this.g, open = g.phase === 'race';
+      return { t: 'st', phase: g.phase, gid: g.gid, idx: g.idx, n: g.n, fill: g.fill, seed: g.phase === 'room' ? 0 : g.seed, you: g.seats.findIndex(s => s.cid === cid && !s.kind), seats: g.seats.map(s => ({ name: s.name, kind: s.kind, start: s.start || 0, ready: !!s.ready, on: s.on, left: !!s.left, ...(open ? { bets: s.bets } : {}) })) };
+    }
+  }
+
+  /* 受け取った状態の検査(参加者側)。おかしければ null */
+  function cleanView(m) {
+    if (!m || !['room', 'bet', 'race'].includes(m.phase) || !/^\w{1,20}$/.test(m.gid) || !RACES.includes(m.n) || !Number.isInteger(m.idx) || m.idx < 0 || m.idx >= m.n || !Number.isInteger(m.seed) || !Array.isArray(m.seats) || m.seats.length > SEATS || !m.seats[m.you] || m.seats[m.you].kind) return null;
+    const seats = []; for (const s of m.seats) {
+      const kind = K.CPUS.some(c => c.kind === s.kind) ? s.kind : '', start = Number.isInteger(s.start) && s.start >= 0 && s.start <= 1e12 ? s.start : -1; if (start < 0) return null;
+      const bets = m.phase === 'race' ? K.cleanBets(s.bets, start) : []; if (!bets) return null; seats.push({ name: cleanName(s.name), kind, start, ready: !!s.ready, on: !!s.on, left: !!s.left, bets });
+    }
+    return { phase: m.phase, gid: m.gid, idx: m.idx, n: m.n, fill: !!m.fill, seed: m.seed, you: m.you, seats };
+  }
+  const api = { Room, cleanView, cleanName, id, RACES, SEATS };
+  if (typeof module !== 'undefined') module.exports = api; else root.KeibaRoom = api;
+})(this);

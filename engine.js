@@ -160,6 +160,16 @@
   }
   const stake = bets => bets.reduce((a, b) => a + b.combos.length * b.unit, 0);
 
+  /* 他人の端末から届いた馬券の検査。組は選んだ馬から計算し直す。1つでもおかしければ null */
+  function cleanBets(list, limit) {
+    if (!Array.isArray(list) || list.length > 2000) return null; const out = [];
+    for (const b of list) {
+      if (!b || !Object.prototype.hasOwnProperty.call(TYPES, b.type) || !Number.isInteger(b.unit) || b.unit < 100 || b.unit % 100 || !Array.isArray(b.sel)) return null;
+      const m = methods(b.type).find(x => x.name === b.method); if (!m || b.sel.length !== m.cols.length || !b.sel.every((c, i) => Array.isArray(c) && c.length <= (m.cols[i].multi ? N : 1) && new Set(c).size === c.length && c.every(h => Number.isInteger(h) && h >= 1 && h <= N))) return null;
+      const multi = !!(b.multi && m.multi), combos = expand(b.type, m, b.sel, multi); if (!combos.length) return null; out.push({ type: b.type, method: m.name, multi, sel: b.sel.map(c => [...c]), combos, unit: b.unit });
+    }
+    return stake(out) <= limit ? out : null;
+  }
   /* 予算配分(百円単位)。どれが当たっても払い戻しがほぼ同じになるように、合計はちょうど予算 */
   function budget(odds, total) {
     if (total < odds.length) return null;
@@ -208,6 +218,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { budget, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);

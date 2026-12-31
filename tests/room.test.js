@@ -1,0 +1,22 @@
+// 部屋の進行の検算。画面も通信も使わない。
+const assert = require('assert'), K = require('../engine.js'), { Room, cleanView } = require('../room.js');
+const A = 'aaaaaaaa', B = 'bbbbbbbb', C = 'cccccccc', bet = (t, m, sel, unit) => ({ type: t, method: m, sel, unit });
+// 馬券の検査: CPUの買い目はそのまま通り、壊れたものは通らない
+for (let s = 1; s < 500; s++) { const r = K.makeRace(s, 1); for (const c of K.CPUS) { const b = K.cpuBets(r, c.kind, 30000, 3, 2), z = K.cleanBets(JSON.parse(JSON.stringify(b)), 30000); assert(z); assert.deepStrictEqual(z.map(x => x.combos), b.map(x => x.combos)); } }
+for (const bad of [bet('tan', '通常', [[9]], 100), bet('tan', '通常', [[1]], 150), bet('tan', '通常', [[1]], -100), bet('uren', '通常', [[1]], 100), bet('constructor', '通常', [[1]], 100), bet('tan', '通常', [[1]], 60000), bet('utan', '通常', [[1, 2], [3]], 100), null]) assert.strictEqual(K.cleanBets([bad], 50000), null, JSON.stringify(bad));
+
+const R = new Room(); assert.strictEqual(R.hello(A, 'ワニ'), ''); assert(!R.start(1), '1人では始まらない');
+assert.strictEqual(R.hello(B, '<b>ワニ'), ''); assert(!/[<>]/.test(R.seat(B).name)); assert.notStrictEqual(R.seat(A).name, R.seat(B).name); R.setup(3, true); assert(R.start(123));
+assert.strictEqual(R.g.seats.length, 4); assert.strictEqual(R.hello(C, 'x'), 'playing'); assert.strictEqual(R.g.seats[0].bal, 30000);
+for (let i = 0; i < 3; i++) {
+  const k = R.key; assert(R.bets(A, k, [bet('tan', '通常', [[1]], 1000)])); assert(!R.bets(A, k, [bet('tan', '通常', [[1]], 9e7)]), '所持金を超える馬券'); assert(!R.bets(B, 'x:0', []), '別のレースの馬券');
+  R.ready(A, k, 'bet', 1); assert.strictEqual(R.g.phase, 'bet'); assert(!('bets' in R.view(B).seats[0]), '投票中に他人の馬券は見えない');
+  if (i === 1) { R.offline(B, 1000); R.check(5000); assert.strictEqual(R.g.phase, 'bet', '切れてもすぐには飛ばさない'); R.check(40000); } else R.ready(B, k, 'bet', 1);
+  assert.strictEqual(R.g.phase, 'race'); const v = cleanView(JSON.parse(JSON.stringify(R.view(A)))); assert(v && v.seats[0].bets.length === 1 && v.seats[2].bets.length);
+  const res = K.runRace(K.makeRace(v.seed, i + 1)), want = v.seats.map(s => { const z = K.settle(s.bets, res); return s.start - z.stake + z.back; });
+  R.hello(B, 'x'); R.ready(A, k, 'race', 1); R.ready(B, k, 'race', 1); if (i < 2) assert.deepStrictEqual(R.g.seats.map(s => s.start), want, '所持金の引き継ぎ');
+}
+assert.strictEqual(R.g.phase, 'race'); R.reopen(); assert.strictEqual(R.g.phase, 'room'); assert.strictEqual(R.g.seats.length, 2);
+R.hello(C, 'c'); R.hello('dddddddd', 'd'); assert.strictEqual(R.hello('eeeeeeee', 'e'), 'full'); R.leave(C); assert.strictEqual(R.g.seats.length, 3);
+assert.strictEqual(cleanView({ ...R.view(A), n: 99 }), null);
+console.log('OK: 部屋の進行');
