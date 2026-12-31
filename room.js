@@ -44,8 +44,8 @@
       }
       if (g.idx + 1 >= g.n) return false; g.idx++; g.seats.forEach(s => { s.bal = s.next; }); this._deal(); return true;
     }
-    /* アルティメットモード: バナナを投げるのと馬券を破るのは、1レースに1人1回ずつ。全員がもう何もできなくなったら締め切って、そこで初めて精算する */
-    ban(cid, key, e) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || g.lock || key !== this.key) return false; const b = K.cleanBan({ ...e, w }); if (!b || g.bans.some(x => x.w === w && (x.rip === undefined) === (b.rip === undefined)) || b.rip !== undefined && b.rip >= g.seats[w].bets.length) return false; g.bans.push(b); return true; }
+    /* アルティメットモード: できる回数は engine.js の MAXACT。全員がもう何もできなくなったら締め切って、そこで初めて精算する */
+    ban(cid, key, e) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || g.lock || key !== this.key) return false; const b = K.cleanBan({ ...e, w }); if (!b || g.bans.some(x => K.sameAct(x, b)) || g.bans.filter(x => x.w === w && K.kindOf(x) === K.kindOf(b)).length >= K.MAXACT[K.kindOf(b)] || b.rip !== undefined && b.rip >= g.seats[w].bets.length) return false; g.bans.push(b); return true; }
     lk(cid, key) { const s = this.seat(cid); if (!s || this.g.phase !== 'race' || key !== this.key) return; s.lk = true; this.check(); }
     settle() { const g = this.g, race = K.makeRace(g.seed, g.idx + 1), b = K.runRace(race), res = g.ult ? K.ultimate(race, b, g.bans, g.seats.flatMap((s, i) => s.kind ? [i] : [])) : b; g.seats.forEach((s, i) => { const z = K.settle(s.bets, res, g.ult ? K.torn(g.bans, i) : []); s.next = s.start - z.stake + z.back; }); g.lock = true; }
     reopen() { const g = this.g; if (g.phase !== 'race' || g.idx + 1 < g.n) return; g.phase = 'room'; g.seats = this.humans().filter(s => s.on && !s.left); g.seats.forEach(s => { s.ready = false; }); }
@@ -64,7 +64,7 @@
       const kind = K.CPUS.some(c => c.kind === s.kind) ? s.kind : '', start = Number.isInteger(s.start) && s.start >= 0 && s.start <= 1e12 ? s.start : -1; if (start < 0) return null;
       const bets = m.phase === 'race' ? K.cleanBets(s.bets, start) : []; if (!bets) return null; seats.push({ name: cleanName(s.name), ch: kind ? 5 : cleanCh(s.ch), kind, start, ready: !!s.ready, on: !!s.on, left: !!s.left, bets });
     }
-    const bans = (Array.isArray(m.bans) ? m.bans.slice(0, SEATS * 2) : []).map(K.cleanBan); if (bans.some(b => !b)) return null;
+    const bans = (Array.isArray(m.bans) ? m.bans.slice(0, SEATS * 4) : []).map(K.cleanBan); if (bans.some(b => !b)) return null;
     return { ult: !!m.ult, lock: !!m.lock, bans, phase: m.phase, gid: m.gid, idx: m.idx, n: m.n, fill: !!m.fill, limit: cleanLim(m.limit), remain: Number.isFinite(m.remain) ? Math.min(LIM[1] * 1000, Math.max(0, m.remain)) : 0, seed: m.seed, you: m.you, seats };
   }
   const api = { LIM, cleanLim, Room, cleanView, cleanName, id, RACES, SEATS };

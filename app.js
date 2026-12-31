@@ -14,7 +14,7 @@
     race = K.makeRace(S.seed, S.idx + 1); calc();
     cpu = S.online ? S.players.map((p, i) => (S.bets || [])[i] || []) : S.players.map((p, i) => i ? (p.start >= 100 ? K.cpuBets(race, p.kind, p.start, S.n - S.idx, i) : []) : []);
   }
-  /* アルティメットモードでは、投げられたバナナ(S.bans)が増えるたびに結果を計算し直す */
+  /* アルティメットモードでは、投げた物や破った馬券(S.bans)が増えるたびに結果を計算し直す */
   function calc() { const b = K.runRace(race); res = S.ult ? K.ultimate(race, b, S.bans || [], S.players.flatMap((p, i) => p.kind ? [p.seat ?? i] : [])) : b; }
   const voids = i => S.ult ? K.torn(S.bans, S.players[i].seat ?? i) : []; // その人が破った馬券
   const myW = () => S.online ? me().seat : 0; let RV = null; // RV=表示中のレース画面。結果が変わったことを伝える
@@ -66,7 +66,7 @@
     d.onclick = e => { if (e.target === d) close(); }; paint(); document.body.append(d); $('#mx', d).focus();
   }
   const segN = () => `<b>レース数</b><div class="seg" id="ns">${[3, 5, 8, 12].map(n => `<button data-n="${n}" aria-pressed="${n === S.n}">${n}</button>`).join('')}</div>`;
-  const segU = () => `<b>モード</b><div class="seg m2" id="us">${['通常', 'アルティメット'].map((t, i) => `<button data-u4="${i}" aria-pressed="${!!i === !!S.ult}">${t}</button>`).join('')}</div>${S.ult ? '<p class="fine ud">何が起こるか分からない競馬です。狼、隕石、落とし穴、地震…。1レースに1回ずつ、バナナを投げたり、馬券を破って馬を速くしたりできます。</p>' : ''}`;
+  const segU = () => `<b>モード</b><div class="seg m2" id="us">${['通常', 'アルティメット'].map((t, i) => `<button data-u4="${i}" aria-pressed="${!!i === !!S.ult}">${t}</button>`).join('')}</div>${S.ult ? '<p class="fine ud">何が起こるか分からない競馬です。狼、隕石、落とし穴、地震…。バナナで転ばせたり、人参を食べさせたり、馬券を破って馬を速くしたりできます。</p>' : ''}`;
   function solo() {
     app.innerHTML = hero(`<div class="seats"><div><b>あなた</b>自分の目と勘で勝負</div>${K.CPUS.map(c => `<div><b>${c.name}</b>${c.note}</div>`).join('')}</div>
       ${segU()}${segN()}<button class="go" id="start"></button>${S.held ? '<p class="fine">新しく始めると、途中の対戦は消えます。</p>' : ''}<button class="sec" id="home">戻る</button>`);
@@ -340,7 +340,7 @@
       ${sec('馬の選び方', li([['オッズ', '当たったときに何倍になるかです。低いほど人気があります。'], ['馬の力', '「情報メニュー」に、スピードなどの能力、調子、最近の着順が出ます。長い距離ほどスタミナが大切です。'], ['騎手', '勝率の高い騎手ほど馬の力を引き出します。◎は、その騎手の得意がこのレースに合っている印です。'], ['脚質', '「逃げ・先行」は前で、「差し・追込」は後ろから走ります。どちらが有利かは競馬場で変わります。'], ['パドック', '馬券を買っている間の小窓で、歩き方から調子が分かります。騎手のようすは、お楽しみです。']]))}
       ${sec('レース中にできること', li([['視点を変える', '下のボタンで切り替え。指でなぞると回り、2本指で拡大できます。'], ['馬を追う', '馬か、馬券の馬名を押すと、その馬を映し続けます。'], ['馬券の状態', 'シブい → これから → アツい → 激アツ。いまの位置で、当たりにどれだけ近いかを表します。']]))}
       ${sec('みんなで遊ぶ', step([['1人が部屋を作る', '4桁の合言葉が出ます。モード、レース数、馬券を買う時間もこの人が決めます。'], ['友達が合言葉で入る', '最大4人。足りない分はCPUが入ります。'], ['同時にスタート', '全員が「投票を終えて待つ」を押すか、時間が来ると始まります。レースが始まると、名前の札を押して友達の馬券も見られます。']]) + '<p>部屋を作った人がページを閉じると、対戦が止まります。</p>')}
-      ${sec('アルティメットモード', `<p>何が起こるか分からないモードです。1レースに1回ずつ、次の2つを使えます。</p>${li([['バナナを投げる', '左下のバナナをスワイプ。黄色い輪の所に落ち、踏んだ馬が滑ります。すぐ後ろの馬がぶつかって巻き込まれることもあります。'], ['馬券を破る', `馬券の「破る」を押すと、約${pc(K.ULT.RIP)}%の確率で、走っている馬のどれか1頭がしばらく1.1倍の速さになります。どの馬になるかは運しだいです。破った馬券は、当たっても払い戻しがありません。`]])}<p><b>レース中に起きること</b></p>${li([['狼', '後ろから現れ、そのとき最下位の馬を襲います。'], ['隕石', '落ちた所の近くの2〜3頭が脱落します。'], ['落とし穴', 'ゴール手前で、先頭の馬が落ちます。'], ['開かないゲート', '1頭が出走できません。'], ['地震', 'ごくまれ。全員が一度落馬します。'], ['走る騎手', '落馬した騎手が、自分の足でゴールを目指すことがあります。まれに、馬の1.5倍の速さで走るとんでもない騎手がいます。']])}<p>脱落した馬や、出走できなかった馬の馬券は戻ってきません。</p>`)}
+      ${sec('アルティメットモード', `<p>何が起こるか分からないモードです。レース中に、次の3つを使えます。</p>${li([[`バナナを投げる（1レースに${K.MAXACT.ban}回）`, '左下のバナナをスワイプ。黄色い輪の所に落ち、踏んだ馬が滑ります。すぐ後ろの馬がぶつかって巻き込まれることもあります。'], [`人参を投げる（1レースに${K.MAXACT.car}回）`, `投げ方はバナナと同じ。最初に当たった馬が、${K.ULT.CS}秒間${K.ULT.CAR}倍の速さになります。応援している馬の前をねらいましょう。`], ['馬券を破る（1レースに1回）', `馬券の「破る」を押すと、約${pc(K.ULT.RIP)}%の確率で、走っている馬のどれか1頭がしばらく1.1倍の速さになります。どの馬になるかは運しだいです。破った馬券は、当たっても払い戻しがありません。`]])}<p><b>レース中に起きること</b></p>${li([['狼', '後ろから現れ、そのとき最下位の馬を襲います。'], ['隕石', '落ちた所の近くの2〜3頭が脱落します。'], ['落とし穴', 'ゴール手前で、先頭の馬が落ちます。'], ['開かないゲート', '1頭が出走できません。'], ['地震', 'ごくまれ。全員が一度落馬します。'], ['走る騎手', '落馬した騎手が、自分の足でゴールを目指すことがあります。まれに、馬の1.5倍の速さで走るとんでもない騎手がいます。']])}<p>脱落した馬や、出走できなかった馬の馬券は戻ってきません。</p>`)}
       </div></div>`; $('#back').onclick = HOME;
     },
     wait() {
@@ -396,7 +396,7 @@
     if (S.fin === st.gid) return S.phase === 'room' ? draw() : undefined; // この対戦はもう見終わって、部屋で待っている
     if (S.key !== st.gid + ':' + st.idx) { if (S.phase === 'race' && S.key) finish(); enter(st); }
     if (st.phase === 'race') {
-      if (S.phase === 'race' && S.ult) { const w = myW(), l = st.lock ? st.bans : [...st.bans, ...(S.bans || []).filter(b => b.w === w && !st.bans.some(x => x.w === w && (x.rip === undefined) === (b.rip === undefined)))]; S.lock = st.lock; const was = JSON.stringify(S.bans); S.bans = l; if (JSON.stringify(l) !== was) { calc(); RV?.sync(); } save(); if (st.lock) RV?.lock(); return; } // ほかの人のバナナが届いた
+      if (S.phase === 'race' && S.ult) { const w = myW(), l = st.lock ? st.bans : [...st.bans, ...(S.bans || []).filter(b => b.w === w && !st.bans.some(x => K.sameAct(x, b)))]; S.lock = st.lock; const was = JSON.stringify(S.bans); S.bans = l; if (JSON.stringify(l) !== was) { calc(); RV?.sync(); } save(); if (st.lock) RV?.lock(); return; } // ほかの人のバナナが届いた
       if (S.phase !== 'bet') return netFoot(); S.bans = st.bans; S.lock = st.lock; S.bets = S.players.map(p => st.seats[p.seat].bets); S.placed = S.bets[0]; me().bal = me().start - K.stake(S.placed); S.rdy = ''; setup(); return startRace(); } // 馬券はホストの記録を正とする
     if (S.phase !== 'bet') return; const w = nav[nav.length - 1] === 'wait';
     if (st.seats[st.you].ready && !w && (S.rdy || me().start < 100) && nav.length === 1) { nav = ['menu', 'wait']; return draw(); } if ($('#who')) $('#who').innerHTML = who();
@@ -450,6 +450,7 @@
       c.forEach((e, i) => { const p = gl.at(gl.start + gl.x[i], 8 + (gl.lat[i] - 6) * 1.6); e.setAttribute('cx', p.x.toFixed(1)); e.setAttribute('cy', p.z.toFixed(1)); }); const f = gl.focus >= 0 ? gl.focus : gl.rank[0]; if (f !== top) { top = f; svg.append(c[f]); ln.append(g[f]); } };
   }
   const BAN = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M13 9l8-3 3 7c1 16 10 28 30 33l4 5-5 5C28 60 11 41 13 9z" fill="#ffd91a" stroke="#6b4a1c" stroke-width="3" stroke-linejoin="round"/><path d="M19 15c1 20 13 33 34 36" fill="none" stroke="#e0a800" stroke-width="3" stroke-linecap="round"/><path d="M13 9l8-3 2 5-9 3z" fill="#6b4a1c"/></svg>';
+  const CAR = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M42 22C52 8 58 8 60 4M42 22C48 6 46 4 44 2M42 22C58 16 60 18 62 20" fill="none" stroke="#35a544" stroke-width="6" stroke-linecap="round"/><path d="M36 16Q48 18 48 29Q34 48 7 58Q14 32 36 16Z" fill="#ff7a1a" stroke="#8a3a06" stroke-width="3" stroke-linejoin="round"/><path d="M30 24l7 6M22 34l7 6M17 45l5 4" stroke="#c95206" stroke-width="3" stroke-linecap="round"/></svg>';
   function raceView() {
     const mine = [...new Set(S.placed.flatMap(horsesOf))], nm = i => race.horses[i].name;
     // みんなで遊ぶときは、ほかの人の馬券も名前を押して見られる(レースが始まってから届くもの)。sets[0] が自分
@@ -457,7 +458,7 @@
     const tabs = sets.length > 1 ? `<div class="pt4" role="group" aria-label="だれの馬券を見るか">${S.players.map((p, i) => `<button data-t4="${i}" aria-pressed="${!i}">${charaArt(p.ch ?? (p.kind ? 5 : 0))}<span><b>${i ? p.name : 'あなた'}</b><small>${sets[i].length ? 'これから' : '見送り'}</small></span></button>`).join('')}</div>` : '';
     const card = (b, i) => `<div class="bk1 k1" data-b="${i}"><div class="stub">これから</div><div class="bd"><p><b>${tname(b)}</b></p><p class="num tx">${nums(b)}</p><div class="hz ${(z => z > 8 ? 'two2 thr' : z > 3 ? 'two2' : '')(horsesOf(b).length)}">${horsesOf(b).map(n => `<button data-f="${n}" aria-label="${n}番 ${nm(n - 1)}を追う">${w8(n, 's')}<span>${nm(n - 1)}</span><small class="num"></small></button>`).join('')}</div><p class="num am1">${b.combos.length > 1 ? `${b.combos.length}組 各` : ''}${yen(b.unit)}</p>${S.ult && own(i) ? `<button class="rp" data-rip="${i}">破る</button>` : ''}</div></div>`;
     app.innerHTML = `<div id="race"><div class="order"><div class="o">${race.horses.map(h => w8(h.no, mine.includes(h.no) ? 'me' : '')).join('')}</div><div class="t"><b id="rem" class="num"></b><br><span id="clk" class="num"></span></div></div>
-      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div id="boom" aria-hidden="true"></div>${S.ult ? `<button id="ban" aria-label="バナナを投げる" disabled>${BAN}<span>スワイプで投げる</span></button>` : ''}<div class="zoom">${mb}<button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button></div><div id="telop" aria-live="polite"></div></div>
+      <div id="stage"><div id="mp"><svg id="map" role="img" aria-label="コース上の馬群の位置"></svg><svg id="line" viewBox="0 0 112 36" role="img" aria-label="馬群の隊列"></svg></div><button id="fchip" hidden></button><div id="boom" aria-hidden="true"></div>${S.ult ? `<div class="th4"><button id="car" data-k4="car" aria-label="人参を投げる" disabled>${CAR}<em></em><span>人参</span></button><button id="ban" data-k4="ban" aria-label="バナナを投げる" disabled>${BAN}<em></em><span>スワイプで投げる</span></button></div>` : ''}<div class="zoom">${mb}<button id="zi" aria-label="ズームイン">＋</button><button id="zo" aria-label="ズームアウト">−</button></div><div id="telop" aria-live="polite"></div></div>
       <div class="cams">${[['tv', '中継カメラ'], ['pack', '馬群アップ'], ['top', '俯瞰']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${k === 'tv'}">${l}</button>`).join('')}<button id="vr">リセット</button><button id="skip">結果へ</button></div>
       <div id="bets">${tabs}${sets.map((l, w) => `<div class="mine" data-w="${w}" ${w ? 'hidden' : ''}>${l.map(b => card(b, all.findIndex(a => a.b === b))).join('') || '<p class="none">このレースは馬券なし</p>'}</div>`).join('')}</div></div>`;
     const chips = $$('.order .w8'), bdg = $$('[data-b]'), stub = bdg.map(e => $('.stub', e)), hz = bdg.map(e => $$('[data-f]', e)), strips = $$('.mine'), tel = $('#telop'), say = s => { if (tel.textContent !== s) tel.textContent = s; };
@@ -500,10 +501,10 @@
   }
   /* アルティメットモードの、投げる操作と出来事の演出。戻り値は毎フレーム呼ぶ */
   function ultUI() {
-    const b = $('#ban'), boom = $('#boom'), told = new Set(), U = K.ULT, name = w => { const p = S.players.find((x, i) => (x.seat ?? i) === w); return !p || p === me() ? 'あなた' : p.name; }; let from = null, tgt = null; gl.mineW = myW();
-    const did = rip => (S.bans || []).some(x => x.w === myW() && (x.rip !== undefined) === rip), used = () => did(false), open = () => !gl.hold && gl.t > 1.5 && race.dist - gl.lead > U.CUT + 15 && !(S.online && S.lock), can = () => !used() && open(), canRip = () => !did(true) && open();
-    const act = e => { S.bans = [...(S.bans || []), e]; calc(); RV.sync(); save(); if (S.online) { tell({ t: 'ban', key: S.key, b: e }); if (did(true) && did(false) || !S.placed.length && used()) tellLk(); } };
-    const toss = g => { if (!can()) return; const i = gl.rank[0], v = (K.pos(race, res, i, gl.t) - K.pos(race, res, i, gl.t - .5)) / .5, e = K.cleanBan({ w: myW(), at: gl.t + U.FLY, s: g.s + v * U.FLY, lat: g.lat }); if (e) act(e); };
+    const boom = $('#boom'), told = new Set(), U = K.ULT, name = w => { const p = S.players.find((x, i) => (x.seat ?? i) === w); return !p || p === me() ? 'あなた' : p.name; }; let from = null, tgt = null, tool = ''; gl.mineW = myW();
+    const rest = k => K.MAXACT[k] - (S.bans || []).filter(x => x.w === myW() && K.kindOf(x) === k).length, open = () => !gl.hold && gl.t > 1.5 && race.dist - gl.lead > U.CUT + 15 && !(S.online && S.lock), can = k => rest(k) > 0 && open(), canRip = () => can('rip');
+    const act = e => { S.bans = [...(S.bans || []), e]; calc(); RV.sync(); save(); if (S.online) { tell({ t: 'ban', key: S.key, b: e }); if (rest('ban') < 1 && rest('car') < 1 && (rest('rip') < 1 || !S.placed.length)) tellLk(); } };
+    const toss = (k, g) => { if (!can(k)) return; const i = gl.rank[0], v = (K.pos(race, res, i, gl.t) - K.pos(race, res, i, gl.t - .5)) / .5, e = K.cleanBan({ w: myW(), at: gl.t + U.FLY, s: g.s + v * U.FLY, lat: g.lat, ...(k === 'car' ? { c: 1 } : {}) }); if (e && !(S.bans || []).some(x => K.sameAct(x, e))) act(e); };
     /* 馬券を破る。ひとりのときは、確かめている間レースを止める */
     const askRip = n => {
       if (!canRip() || $('#tip')) return; if (!S.online) gl.pause = true; const b = S.placed[n];
@@ -513,16 +514,19 @@
     const rb = $$('[data-rip]'); rb.forEach(x => x.onclick = ev => { ev.stopPropagation(); askRip(+x.dataset.rip); });
     // 短いはじき方でも届くように、指の動きを1.7倍に伸ばした先を狙う。輪が落ちる場所
     const point = v => { const r = gl.el.getBoundingClientRect(), x = from[0] + (v.clientX - from[0]) * 1.7, y = from[1] + (v.clientY - from[1]) * 1.7; return [Math.max(r.left + 6, Math.min(r.right - 6, x)), Math.max(r.top + 6, Math.min(r.bottom - 6, y))]; };
-    b.onpointerdown = v => { if (!can()) return; from = [v.clientX, v.clientY]; b.setPointerCapture(v.pointerId); b.classList.add('grab'); };
-    b.onpointermove = v => { if (!from) return; const far = Math.hypot(v.clientX - from[0], v.clientY - from[1]) > 24; b.firstChild.style.transform = `translate(${v.clientX - from[0]}px,${v.clientY - from[1]}px)`; tgt = far ? point(v) : null; };
-    b.onpointerup = b.onpointercancel = v => { if (!from) return; const p = tgt; from = tgt = null; b.classList.remove('grab'); b.firstChild.style.transform = ''; const g = p && v.type === 'pointerup' ? gl.aim(...p) : null; gl.aim(); if (g) toss(g); };
-    b.onclick = e => { if (e.detail === 0) toss({ s: gl.lead + 6, lat: gl.lat[gl.rank[0]] }); }; // キーボードや読み上げで押したときは、先頭の少し前へ投げる
+    const bs = $$('[data-k4]'), ring = () => tool === 'car' ? '#ff8a2a' : '#ffe11a'; bs.forEach(b => {
+      const k = b.dataset.k4, ic = b.firstChild;
+      b.onpointerdown = v => { if (from || !can(k)) return; from = [v.clientX, v.clientY]; tool = k; b.setPointerCapture(v.pointerId); b.classList.add('grab'); };
+      b.onpointermove = v => { if (!from || tool !== k) return; const far = Math.hypot(v.clientX - from[0], v.clientY - from[1]) > 24; ic.style.transform = `translate(${v.clientX - from[0]}px,${v.clientY - from[1]}px)`; tgt = far ? point(v) : null; };
+      b.onpointerup = b.onpointercancel = v => { if (!from || tool !== k) return; const p = tgt; from = tgt = null; b.classList.remove('grab'); ic.style.transform = ''; const g = p && v.type === 'pointerup' ? gl.aim(...p) : null; gl.aim(); if (g) toss(k, g); };
+      b.onclick = e => { if (e.detail === 0) toss(k, { s: gl.lead + 6, lat: gl.lat[gl.rank[0]] }); }; // キーボードや読み上げで押したときは、先頭の少し前へ投げる
+    });
     const pop = (t, c) => { boom.textContent = t; boom.className = ''; void boom.offsetWidth; boom.className = 'go4 ' + (c || ''); };
-    const fx = { wolf: () => { pop('狼が来た！', 'dk'); snd.howl(); }, eat: () => { pop('ガブッ！', 'rd'); snd.chomp(); }, throw: e => { pop(`${name(e.w)}のバナナ！`, 'sm'); snd.toss(); }, slip: () => { pop('ツルッ！'); snd.skid(); }, gate: () => { pop('ゲートが開かない！', 'sm'); snd.rattle(); }, met: () => { pop('隕石だ！', 'rd'); snd.meteor(); }, boom: e => { pop(`${e.is.length}頭 脱落！`, 'rd'); snd.boom(); if (navigator.vibrate) navigator.vibrate(300); }, pit: () => { pop('落とし穴！', 'rd'); snd.pit(); }, bump: () => { pop('ドンッ！'); snd.bump(); }, foot: e => { pop(e.fast ? 'とんでもない俊足！' : '騎手が走った！', e.fast ? 'sm rd' : 'sm'); snd.dash(); },
+    const fx = { wolf: () => { pop('狼が来た！', 'dk'); snd.howl(); }, eat: () => { pop('ガブッ！', 'rd'); snd.chomp(); }, throw: e => { pop(`${name(e.w)}の${e.c ? '人参' : 'バナナ'}！`, 'sm'); snd.toss(); }, carrot: e => { pop(`${e.i + 1}番 人参パワー！`, 'sm'); snd.munch(); }, slip: () => { pop('ツルッ！'); snd.skid(); }, gate: () => { pop('ゲートが開かない！', 'sm'); snd.rattle(); }, met: () => { pop('隕石だ！', 'rd'); snd.meteor(); }, boom: e => { pop(`${e.is.length}頭 脱落！`, 'rd'); snd.boom(); if (navigator.vibrate) navigator.vibrate(300); }, pit: () => { pop('落とし穴！', 'rd'); snd.pit(); }, bump: () => { pop('ドンッ！'); snd.bump(); }, foot: e => { pop(e.fast ? 'とんでもない俊足！' : '騎手が走った！', e.fast ? 'sm rd' : 'sm'); snd.dash(); },
       rip: e => { RV.tear(e.w, e.n, e.ok, e.i + 1); snd.rip(); pop(e.ok ? `${e.i + 1}番 加速！` : `${name(e.w)}の馬券は不発`, e.ok ? '' : 'sm'); setTimeout(e.ok ? snd.dash : snd.fizz, 420); }, quake: () => { pop('地震だ！', 'rd'); snd.quake(); if (navigator.vibrate) navigator.vibrate(600); } };
     const chips = $$('.order .w8'), dots = $$('#map circle'), marks = $$('#line g');
     return () => {
-      if (from && tgt) gl.aim(...tgt); const ok = can(); if (b.disabled === ok) b.disabled = !ok; b.hidden = used() || race.dist - gl.lead < U.CUT; const cr = canRip(); rb.forEach(x => { if (x.disabled === cr) x.disabled = !cr; }); if (!cr && $('#rgo') && !open()) $('#tx').click(); if (S.online && race.dist - gl.lead < U.CUT) tellLk();
+      if (from && tgt) gl.aim(...tgt, ring()); bs.forEach(b => { const k = b.dataset.k4, ok = can(k), n = rest(k), e = b.children[1]; if (b.disabled === ok) b.disabled = !ok; b.hidden = n < 1 || race.dist - gl.lead < U.CUT; const x = K.MAXACT[k] > 1 ? '×' + n : ''; if (e.textContent !== x) e.textContent = x; }); const cr = canRip(); rb.forEach(x => { if (x.disabled === cr) x.disabled = !cr; }); if (!cr && $('#rgo') && !open()) $('#tx').click(); if (S.online && race.dist - gl.lead < U.CUT) tellLk();
       for (const e of res.sim.log) { if (e.t > gl.t) break; const k = e.k + (e.i ?? '') + '|' + (e.w ?? '') + '|' + (e.at ?? e.t).toFixed(2); if (told.has(k)) continue; told.add(k); if (gl.t - e.t < 2.5) fx[e.k](e); else if (e.k === 'rip') RV.tear(e.w, e.n, e.ok, e.i + 1); if (e.k === 'boom' || K.OUT[e.k] && e.k !== 'met') (e.is || [e.i]).forEach(i => [chips[i], dots.find(c => c.dataset.n == i), marks.find(c => c.dataset.n == i)].forEach(x => x && x.classList.add('gone4'))); }
     };
   }

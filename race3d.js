@@ -270,6 +270,7 @@
     actor(k) { // 狼、バナナ、土煙の形
       const G = new T3.Group(), S = (a, b, d) => { const g = new T3.SphereGeometry(1, 12, 9); g.scale(a, b, d); return g; }, put = p => { const m = new T3.Mesh(merge(p), this.mat); G.add(m); return m; };
       if (k === 'ban') { const p = []; for (let i = 0; i < 9; i++) { const a = -1.15 + i * .29, w = [.05, .13, .19, .22, .23, .22, .19, .13, .05][i]; p.push([S(w, w, w), i === 0 || i === 8 ? '#5a3d16' : '#ffd91a', [Math.sin(a) * .72, .82 - Math.cos(a) * .62, 0]]); } p.push([new T3.CylinderGeometry(.05, .07, .24, 6), '#6b4a1c', [.72, .72, 0], [0, 0, -.35]]); put(p); return G; }
+      if (k === 'car') { const p = [[new T3.ConeGeometry(.27, 1.45, 12), '#ff7a1a', [0, .32, 0], [0, 0, Math.PI / 2 + .12]], ...[-.32, 0, .3].map((x, i) => [new T3.TorusGeometry(.2 - .05 * i, .016, 5, 14), '#d85a08', [-x, .34, 0], [0, Math.PI / 2, 0]])]; for (let i = 0; i < 6; i++) p.push([new T3.ConeGeometry(.055, .62, 5), i % 2 ? '#2f9a3a' : '#4fc24a', [-.98, .44 + .08 * Math.sin(i), .1 * Math.cos(i * 1.05)], [Math.sin(i * 1.05) * .35, 0, 1.2 + .25 * Math.cos(i * 1.05)]]); put(p); return G; }
       if (k === 'puff') { G.b = Array.from({ length: 26 }, (_, i) => { const m = new T3.Mesh(new T3.SphereGeometry(1, 10, 8), new T3.MeshLambertMaterial({ color: ['#efe6d2', '#e4d8bf', '#f8f3e8'][i % 3], transparent: true, depthWrite: false, emissive: '#8a7f6a', emissiveIntensity: .5 })); m.a = i * 2.4; m.q = .5 + (i * .37 % 1); G.add(m); return m; }); return G; }
       const basic = (c, o = {}) => new T3.MeshBasicMaterial({ color: c, transparent: true, ...o });
       if (k === 'rock') { G.r = new T3.Mesh(new T3.IcosahedronGeometry(1.5, 1), new T3.MeshLambertMaterial({ color: '#3a2a26', emissive: '#ff5a1a', emissiveIntensity: .75, flatShading: true })); G.add(G.r); [['#fff2a8', 1.75, 5, .55], ['#ffae2a', 2.1, 8, .5], ['#ff5a1a', 2.4, 12, .38]].forEach(([c, a, l, o]) => { const m = new T3.Mesh(new T3.ConeGeometry(a, l, 14, 1, true), basic(c, { opacity: o, side: T3.DoubleSide, depthWrite: false })); m.position.y = l / 2; G.add(m); }); return G; }
@@ -293,7 +294,7 @@
           const goal = K.pos(this.race, this.res, e.i, e.at), s = on ? X[last] - lerp(34, 3.2, K.ss(0, .94, v)) - 0 : goal - .4, lat = on ? lerp(10, this.lat[last], K.ss(.1, .8, v)) : this.res.sim ? K.latAt(this.res, e.i, e.at) : 4, j = Math.max(0, Math.min(1, (t - e.at + .7) / 1.1)); set(o, on ? s + 2.4 * K.ss(.93, 1, v) : s, lat, Math.sin(Math.PI * j) * 1.5);
           const run = on ? 1 : 0, ph = (s / 5.2) * Math.PI * 2; o.legs.forEach(l => { l.a.rotation.z = run * .95 * Math.sin(ph - l.ph * Math.PI * 2); }); o.rotation.z = run * .1 * Math.sin(ph) * Math.sign(1) + (j > 0 && j < 1 ? .3 - .6 * j : 0); if (!on) o.position.y += .05 * Math.abs(Math.sin(t * 4));
         } else if (e.k === 'throw') {
-          const key = 'ban' + e.w + '|' + e.at, hit = log.find(z => z.k === 'slip' && z.w === e.w && z.at === e.at); if (hit && t > hit.t + 1.6) continue; const o = get(key, 'ban'), u = (t - e.t) / (e.at - e.t);
+          const kind = e.c ? 'car' : 'ban', key = kind + e.w + '|' + e.at, hit = log.find(z => z.k === (e.c ? 'carrot' : 'slip') && z.w === e.w && z.at === e.at); if (hit && t > hit.t + (e.c ? 0 : 1.6)) continue; const o = get(key, kind), u = (t - e.t) / (e.at - e.t);
           const a = set(o, e.s, e.lat); if (!o.from) { const q = this.at(this.start + e.s - 6, W + 9); o.from = this.mineW === e.w ? this.cam.position.clone().lerp(V(a.x, 0, a.z), .16) : V(q.x, 5, q.z); }
           if (u < 1) { const p = o.from.clone().lerp(V(a.x, .1, a.z), u); o.position.set(p.x, p.y + Math.sin(Math.PI * u) * 5, p.z); o.rotation.set(u * 9, u * 7, 0); o.scale.setScalar(1.25); }
           else if (hit && t >= hit.t) { const w = (t - hit.t) / 1.6; o.position.y = Math.sin(Math.PI * w) * 4.5; o.rotation.set(w * 14, w * 5, 0); } else { o.rotation.x = 0; o.scale.setScalar(1.25 + .12 * Math.sin(t * 6)); }
@@ -306,6 +307,7 @@
         else if (e.k === 'foot' && e.fast && alive(e.i) && t < this.res.T[e.i] + 1.5) { // 俊足の騎手: 砂ぼこりと光の筋
           const o = get('swift' + e.i, 'aura'), w = t - e.t; set(o, X[e.i] - .7, this.lat[e.i]); o.b.forEach(m => { const q = (w * 3.4 + m.a * .37) % 1; m.position.set(-3 * q, .35 + (m.a % 5) * .38, ((m.a * 5) % 9 - 4) * .09); m.scale.x = .4 + q; m.material.opacity = .9 * (1 - q); }); puff('sw' + e.i + (w * 1.4 | 0), K.pos(this.race, this.res, e.i, e.t + (w * 1.4 | 0) / 1.4), this.lat[e.i], w * 1.4 % 1, .42);
         }
+        else if (e.k === 'carrot' && t < e.t1 && alive(e.i)) { const o = get('cr' + e.w, 'aura'), w = t - e.t; set(o, X[e.i] - 1.5, this.lat[e.i]); o.b.forEach(m => { const q = (w * 3 + m.a * .37) % 1; m.material.color.set(m.a % 3 ? '#ff7a1a' : '#6fe06a'); m.position.set(-3.8 * q, .5 + (m.a % 5) * .42, ((m.a * 5) % 9 - 4) * .13); m.scale.x = .6 + q; m.material.opacity = .9 * (1 - q); }); puff('cp' + e.w, K.pos(this.race, this.res, e.i, e.t) + 1.6, this.lat[e.i], w / .9, .35); }
         else if (e.k === 'rip' && e.ok && t < e.t + K.ULT.BT && alive(e.i)) { const o = get('aura' + e.w, 'aura'), w = t - e.t; set(o, X[e.i] - 1.6, this.lat[e.i]); o.b.forEach(m => { const q = (w * 2.6 + m.a * .37) % 1; m.position.set(-3.4 * q, .5 + (m.a % 5) * .42, ((m.a * 5) % 9 - 4) * .13); m.scale.x = .5 + q; m.material.opacity = .85 * (1 - q); }); }
         else if (e.k === 'eat') puff('eat', K.pos(this.race, this.res, e.i, e.t), K.latAt(this.res, e.i, e.t), (t - e.t) / 3.6, 2.1);
         else if (e.k === 'quake' && t < e.t + 3) this.h.forEach((h, i) => { if (alive(i)) puff('q' + i, X[i], this.lat[i], (t - e.t - .3) / 2, .8); });
@@ -319,8 +321,8 @@
       for (let s = this.lead - 80; s <= this.lead + 60; s += .5) { const a = this.at(this.start + s, 9), d = Math.hypot(a.x - P[0], a.z - P[1]); if (d < bd) { bd = d; best = [s, 9 + (P[0] - a.x) * a.ox + (P[1] - a.z) * a.oz]; } }
       return { s: best[0], lat: Math.max(1.2, Math.min(W - 1.5, best[1])) };
     }
-    aim(px, py) { // 狙っている場所に輪を出す。px がなければ消す
-      if (!this.ring) return null; if (px === undefined) { this.ring.visible = false; return null; } const g = this.ground(px, py), a = this.at(this.start + g.s, g.lat); this.ring.visible = true; this.ring.position.set(a.x, .06, a.z); return g;
+    aim(px, py, color = '#ffe11a') { // 狙っている場所に輪を出す。px がなければ消す
+      if (!this.ring) return null; if (px === undefined) { this.ring.visible = false; return null; } const g = this.ground(px, py), a = this.at(this.start + g.s, g.lat); this.ring.visible = true; this.ring.material.color.set(color); this.ring.position.set(a.x, .06, a.z); return g;
     }
     camera(dt) {
       const x = this.x, rem = this.race.dist - this.lead, c = this.cam, asp = c.aspect, wide = asp < 1 ? 1 : .8;
