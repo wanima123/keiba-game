@@ -10,6 +10,14 @@ const assert = require('assert'), path = require('path'), { chromium } = require
     await p.waitForSelector('#pip canvas'); const b0 = await p.locator('#pip').boundingBox(); await p.mouse.move(b0.x + 90, b0.y + 70); await p.mouse.down(); await p.mouse.move(b0.x + 20, b0.y - 130, { steps: 5 }); await p.mouse.up(); const b1 = await p.locator('#pip').boundingBox(); assert(Math.abs(b1.x - b0.x + 70) < 3 && Math.abs(b1.y - b0.y + 200) < 3, '動かせる');
     await c('#pip [data-a="x"]'); assert.strictEqual(await p.locator('#pip').count(), 0); await c('[data-p="info"]'); await c('#back'); assert.strictEqual(await p.locator('#pip').count(), 0, '消したまま'); await c('.padbtn'); await p.waitForSelector('#pip canvas'); await c('#pip [data-a="x"]');
   }
+  { // 馬番の画面のオッズが、選んでいる式別のものになっている
+    const K = require('../engine.js'), s = await S(), r = K.makeRace(s.seed, 1), od = n => p.textContent(`[data-o="${n}"]`), low = o => Array.isArray(o) ? o[0] : o, f = o => o >= 1000 ? Math.round(o).toLocaleString() : o.toFixed(1), rng = o => `${f(o[0])}〜${f(o[1])}`, to = async t => { await c('#tomenu'); await c('[data-p="place:n"]'); await g('race:n'); await g('type'); await g(t); };
+    await to('tan'); assert.strictEqual(await od(3), f(r.odds.tan[3])); await to('fuku'); assert.strictEqual(await od(3), rng(r.odds.fuku[3]));
+    await to('uren'); await g('a'); assert.strictEqual(await od(1), f(Math.min(...Object.entries(r.odds.uren).filter(([k]) => k.split('-').includes('1')).map(x => x[1]))) + '〜'); await c('[data-h="4"]'); assert.strictEqual(await od(2), f(r.odds.uren['2-4'])); assert.strictEqual(await od(4), '－');
+    await to('utan'); await g('a2'); await c('[data-h="5"]'); assert.strictEqual(await od(7), f(r.odds.utan['7>5']), '2着ながしは相手が1着'); await to('wide'); await g('b'); await c('[data-h="6"]'); assert.strictEqual(await od(8), rng(r.odds.wide['6-8']));
+    await to('fuku3'); await g('b'); await c('[data-h="1"]'); await c('[data-h="2"]'); assert.strictEqual(await od(3), f(r.odds.fuku3['1-2-3'])); await to('tan3'); await g('n'); await c('[data-h="1"]'); await c('[data-h="2"]'); assert.strictEqual(await od(3), f(r.odds.tan3['1>2>3']));
+    await to('tan3'); await g('x3'); await c('[data-h="1"]'); assert.strictEqual(await od(2), f(Math.min(...Object.entries(r.odds.tan3).filter(([k]) => /1$/.test(k) && k.includes('2')).map(x => low(x[1])))) + '〜'); await c('#tomenu');
+  }
   for (let i = 0; i < 3; i++) {
     // 通常投票: 馬連ながし 1−2,3 を300円ずつ
     await c('[data-p="place:n"]'); await g('race:n'); await g('type'); await g('uren'); await g('a'); await c('[data-h="1"]'); assert(await p.isDisabled('[data-h="1"]'), '軸は相手に選べない');

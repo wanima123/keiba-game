@@ -119,7 +119,7 @@
     return b.sel.length === 1 ? j(b.sel[0]) : b.sel.map(j).join(b.method === 'フォーメーション' && o ? '→' : '－');
   };
   const mline = b => `${T[b.type].name}${b.method === '通常' ? '' : b.method}${b.multi ? 'マルチ' : ''}`;
-  const vrow = (b, i, tap) => `<${tap ? `button data-e="${i}"` : 'div'} class="vr"><span>(${i + 1})</span><span><b>${race.venue.name}${day}${S.idx + 1}R</b><br>${mline(b)}</span><span class="num"><b>${nums(b)}</b><br>${b.combos.length > 1 ? `${b.combos.length}組 各` : ''}${b.unit ? yen(b.unit) : '金額未入力'}</span><em>${tap ? '›' : ''}</em><span class="nz">${[...new Set(b.sel.flat())].sort((x, y) => x - y).map(n => `<span class="hn">${w8(n, 's')}${race.horses[n - 1].name}</span>`).join('')}</span></${tap ? 'button' : 'div'}>`;
+  const vrow = (b, i, tap) => `<${tap ? `button data-e="${i}"` : 'div'} class="vr"><span>(${i + 1})</span><span><b>${race.venue.name}${day}${S.idx + 1}R</b><br>${mline(b)}</span><span class="num"><b>${nums(b)}</b><br>${b.combos.length > 1 ? `${b.combos.length}組 各` : ''}${b.unit ? yen(b.unit) : '金額未入力'}<br>${rangeTxt(b.type, b.combos)}倍</span><em>${tap ? '›' : ''}</em><span class="nz">${[...new Set(b.sel.flat())].sort((x, y) => x - y).map(n => `<span class="hn">${w8(n, 's')}${race.horses[n - 1].name}</span>`).join('')}</span></${tap ? 'button' : 'div'}>`;
   const vlist = (l, tap, t = '合計金額') => `<div class="cr"><span>投票内容</span></div>${l.map((b, i) => vrow(b, i, tap)).join('')}<div class="sum"><span>${t}</span><b class="num">${yen(K.stake(l))}</b></div>`;
   const num = e => +e.value.normalize('NFKC').replace(/\D/g, '') || 0;
   const kinds = l => l.reduce((a, b) => a + b.combos.length, 0);
@@ -131,15 +131,27 @@
   };
   const icon = (p, k, t, c) => `<button data-p="${p}" class="${c}"><i><svg viewBox="0 0 48 48" aria-hidden="true">${IC[k]}</svg></i>${t}</button>`;
 
+  /* 馬番を選ぶ画面のオッズ。選んでいる式別で、その馬がからむ組のうち一番低いオッズを出す。すでに選んだ馬があれば、その馬との組に絞る。
+     戻り値 { v: 表示, c: 色 }。組が1つに決まればそのままのオッズ、複数あれば「最低〜」 */
+  const lowO = o => Array.isArray(o) ? o[0] : o, highO = o => Array.isArray(o) ? o[1] : o;
+  function pickOdds(i, h) {
+    const m = cur.m, type = cur.type, od = race.odds[type], n = T[type].n, all = race.horses.map(x => x.no), has = k => k.split(/[->]/).map(Number).includes(h), rest = cur.sel[i].filter(x => x !== h); let ks;
+    if (n === 1) ks = [String(h)];
+    else if (m.box || m.pick) ks = Object.keys(od).filter(k => { const x = k.split(/[->]/).map(Number); return x.includes(h) && (rest.length < n ? rest.every(y => x.includes(y)) : x.every(y => y === h || rest.includes(y))); });
+    else if (m.rep && i === 1) ks = K.expand(type, m, [cur.sel[0], rest.length ? [...rest, h] : all], false).filter(has);
+    else ks = K.expand(type, m, m.cols.map((_, j) => j < i ? cur.sel[j] : j === i ? [h] : all), false);
+    if (!ks.length) return { v: '－', c: '' }; const lo = Math.min(...ks.map(k => lowO(od[k]))); return ks.length === 1 ? { v: oddsTxt(od[ks[0]]), c: red(od[ks[0]], n === 1) } : { v: oddsTxt(lo) + '〜', c: red(lo, false) };
+  }
+  const rangeO = (type, ks) => { const od = race.odds[type], lo = Math.min(...ks.map(k => lowO(od[k]))), hi = Math.max(...ks.map(k => highO(od[k]))); return [lo, hi]; }, rangeTxt = (type, ks) => { const [a, b] = rangeO(type, ks); return a === b ? oddsTxt(a) : `${oddsTxt(a)}〜${oddsTxt(b)}`; };
   /* 馬の一覧。資料と同じ「枠番・馬名・単勝オッズ・レ点」の並び */
-  const hlist = (on, off = []) => `<div class="hs"><div class="hh"><span>馬番</span><span>馬名</span><span>単勝オッズ</span><span></span></div>${race.horses.map(h => `<button data-h="${h.no}" aria-pressed="${on.includes(h.no)}" ${off.includes(h.no) ? 'disabled' : ''}>${w8(h.no)}<b>${h.name}</b><span class="num ${red(h.odds, 1)}">${h.odds.toFixed(1)}</span><i class="ck"></i></button>`).join('')}</div>`;
+  const hlist = (on, off = [], step = -1) => `<div class="hs"><div class="hh"><span>馬番</span><span>馬名</span><span>${step < 0 ? '単勝' : T[cur.type].name}オッズ</span><span></span></div>${race.horses.map(h => `<button data-h="${h.no}" aria-pressed="${on.includes(h.no)}" ${off.includes(h.no) ? 'disabled' : ''}>${w8(h.no)}<b>${h.name}</b>${(o => `<span class="num ${o.c}" data-o="${h.no}">${o.v}</span>`)(step < 0 ? { v: h.odds.toFixed(1), c: red(h.odds, 1) } : off.includes(h.no) ? { v: '－', c: '' } : pickOdds(step, h.no))}<i class="ck"></i></button>`).join('')}</div>`;
   function pickStep(i, next, prev) { // 1画面で1つの役割(軸・相手・1着…)だけを選ぶ
     const m = cur.m, c = m.cols[i], what = m.cols.length > 1 ? c.l : '馬', lim = m.pick || 0;
     const used = m.id === 'f' ? [] : cur.sel.flatMap((x, j) => j < i ? x : []);
     const tip = !c.multi ? '1頭選択してください。' : lim ? `${lim}頭選択してください。` : m.box ? `${T[cur.type].n}頭以上選択してください。` : '選択してください（複数可）。';
     const min = !c.multi ? 1 : lim || (m.box ? T[cur.type].n : m.rep && i === 1 ? T[cur.type].n - 1 : 1), ok = () => cur.sel[i].length >= min && (!lim || cur.sel[i].length === lim);
-    scr(what === '馬' ? '馬番' : what, crumb(T[cur.type].name, m.id === 'n' ? '' : m.name), `<p class="tip">${what === '馬' ? '馬番' : what}を${tip}</p>${hlist(cur.sel[i], used)}${c.multi ? G('決定', 'ok') : ''}`);
-    const sync = () => { $$('[data-h]').forEach(b => b.setAttribute('aria-pressed', cur.sel[i].includes(+b.dataset.h))); if (c.multi) $('#ok').disabled = !ok(); };
+    scr(what === '馬' ? '馬番' : what, crumb(T[cur.type].name, m.id === 'n' ? '' : m.name), `<p class="tip">${what === '馬' ? '馬番' : what}を${tip}</p>${hlist(cur.sel[i], used, i)}${c.multi ? G('決定', 'ok') : ''}${T[cur.type].n > 1 ? `<p class="tip">${T[cur.type].name}のオッズです。「〜」は、選んだ馬と組んだ中で一番低いオッズです。</p>` : ''}`);
+    const sync = () => { $$('[data-h]').forEach(b => b.setAttribute('aria-pressed', cur.sel[i].includes(+b.dataset.h))); $$('[data-o]').forEach(e => { const n = +e.dataset.o; if (used.includes(n)) return; const o = pickOdds(i, n); e.textContent = o.v; e.className = 'num ' + o.c; }); if (c.multi) $('#ok').disabled = !ok(); };
     $$('[data-h]').forEach(b => b.onclick = () => {
       const h = +b.dataset.h, s = cur.sel[i];
       if (!c.multi) { cur.sel[i] = [h]; if (m.id !== 'f') cur.sel.forEach((o, j) => { if (j > i) cur.sel[j] = o.filter(x => x !== h); }); return next(); }
@@ -180,9 +192,9 @@
       const m = cur.m, r = (g, l, v) => `<button data-g="${g}" class="kv"><span>${l}</span><b>${v}</b><em>›</em></button>`;
       const combos = () => cur.combos = K.expand(cur.type, m, cur.sel, cur.multi); combos();
       scr('金額入力', '', `<div class="rows">${r('place:n', '競馬場名', race.venue.name + day)}${r('race:n', 'レース', S.idx + 1 + 'R')}${r('type', '式別', T[cur.type].name)}${K.methods(cur.type).length > 1 ? r('method', '方式', m.name) : ''}${m.cols.map((c, i) => r('pick:' + i, m.cols.length > 1 ? c.l : '馬番', cur.sel[i].length === 1 ? w8(cur.sel[i][0], 's') + ' ' + race.horses[cur.sel[i][0] - 1].name : cur.sel[i].map(n => w8(n, 's')).join(' '))).join('')}</div>
-        <div class="sum r">${m.multi ? '<label class="mu"><input type="checkbox" id="multi">マルチ</label>' : '<span></span>'}<b id="cnt"></b></div><div class="am"><label>金額 <input id="unit" type="text" inputmode="numeric" autocomplete="off" maxlength="5">00円</label></div><p class="er" id="err" role="alert"></p>
+        <div class="sum r">${m.multi ? '<label class="mu"><input type="checkbox" id="multi">マルチ</label>' : '<span></span>'}<b id="cnt"></b></div><div class="sum r2"><span>${T[cur.type].name}オッズ</span><b class="num" id="od"></b></div><div class="sum r2" id="pyr" hidden><span>当たったときの払い戻し</span><b class="num" id="py"></b></div><div class="am"><label>金額 <input id="unit" type="text" inputmode="numeric" autocomplete="off" maxlength="5">00円</label></div><p class="er" id="err" role="alert"></p>
         <div class="pb">${G('セット', 'set')}<div class="half">${G('分割して展開セット', 'split')}<button class="ln" id="q">※分割して展開セットとは</button></div><p class="tip" id="qa" hidden>組み合わせを1点ずつに分けて投票一覧へ入れます。1点ごとに金額を変えたり、不要な組を消したりできます。</p></div>`);
-      const sync = () => { const n = cur.combos.length, tot = n * cur.unit * 100, bad = !n ? '有効な組み合わせがありません。' : tot > left() ? `購入限度額（残り${yen(left())}）を超えています。` : ''; $('#cnt').textContent = `組数 ${n}　計 ${yen(tot)}`; $('#err').textContent = bad; $('#set').disabled = $('#split').disabled = !cur.unit || !!bad; };
+      const sync = () => { const n = cur.combos.length, tot = n * cur.unit * 100, bad = !n ? '有効な組み合わせがありません。' : tot > left() ? `購入限度額（残り${yen(left())}）を超えています。` : ''; $('#cnt').textContent = `組数 ${n}　計 ${yen(tot)}`; $('#od').textContent = n ? rangeTxt(cur.type, cur.combos) + '倍' : '－'; $('#pyr').hidden = !n || !cur.unit; if (n && cur.unit) { const [a, b] = rangeO(cur.type, cur.combos).map(x => Math.round(x * cur.unit * 100)); $('#py').textContent = a === b ? yen(a) : `${a.toLocaleString()}〜${yen(b)}`; } $('#err').textContent = bad; $('#set').disabled = $('#split').disabled = !cur.unit || !!bad; };
       $('#unit').value = cur.unit || ''; $('#unit').oninput = e => { cur.unit = num(e.target); sync(); };
       if (m.multi) { $('#multi').checked = !!cur.multi; $('#multi').onchange = e => { cur.multi = e.target.checked; combos(); sync(); }; }
       onRows(g => { const i = nav.lastIndexOf(g); if (i >= 0) nav = nav.slice(0, i + 1); else nav.push(g); draw(); }); $('#q').onclick = () => $('#qa').hidden = !$('#qa').hidden;
@@ -199,7 +211,7 @@
     },
     edit(i) {
       const b = S.cart[i]; if (!b) return goto('menu', 'cart'); const room = left() + K.stake([b]);
-      scr('投票内容', '', `<div class="rows"><div class="kv"><span>レース</span><b>${race.venue.name}${day}${S.idx + 1}R</b></div><div class="kv"><span>式別・方式</span><b>${tname(b)}</b></div><div class="kv"><span>買い目</span><b class="sel">${selHTML(b)}</b></div><div class="kv"><span>オッズ</span><b class="num">${b.combos.length === 1 ? oddsTxt(comboOdds(b)) : b.combos.length + '組'}</b></div></div><div class="am"><label>金額 <input id="unit" type="text" inputmode="numeric" autocomplete="off" maxlength="5" value="${b.unit / 100}">00円</label></div><p class="er" id="err" role="alert"></p><div class="two">${G('削除', 'del', 'g4')}${G('変更', 'chg')}</div>`);
+      scr('投票内容', '', `<div class="rows"><div class="kv"><span>レース</span><b>${race.venue.name}${day}${S.idx + 1}R</b></div><div class="kv"><span>式別・方式</span><b>${tname(b)}</b></div><div class="kv"><span>買い目</span><b class="sel">${selHTML(b)}</b></div><div class="kv"><span>オッズ</span><b class="num">${rangeTxt(b.type, b.combos)}倍${b.combos.length > 1 ? `（${b.combos.length}組）` : ''}</b></div></div><div class="am"><label>金額 <input id="unit" type="text" inputmode="numeric" autocomplete="off" maxlength="5" value="${b.unit / 100}">00円</label></div><p class="er" id="err" role="alert"></p><div class="two">${G('削除', 'del', 'g4')}${G('変更', 'chg')}</div>`);
       $('#del').onclick = () => { S.cart.splice(i, 1); save(); nav.pop(); draw(); };
       $('#chg').onclick = () => { const u = num($('#unit')) * 100; if (!u || u * b.combos.length > room) { $('#err').textContent = u ? '購入限度額を超えています。' : '金額を入力してください。'; return; } b.unit = u; save(); nav.pop(); draw(); };
     },
