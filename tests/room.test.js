@@ -3,7 +3,7 @@ const assert = require('assert'), K = require('../engine.js'), { Room, cleanView
 const A = 'aaaaaaaa', B = 'bbbbbbbb', C = 'cccccccc', bet = (t, m, sel, unit) => ({ type: t, method: m, sel, unit });
 // 馬券の検査: CPUの買い目はそのまま通り、壊れたものは通らない
 for (let s = 1; s < 500; s++) { const r = K.makeRace(s, 1); for (const c of K.CPUS) { const b = K.cpuBets(r, c.kind, 30000, 3, 2), z = K.cleanBets(JSON.parse(JSON.stringify(b)), 30000); assert(z); assert.deepStrictEqual(z.map(x => x.combos), b.map(x => x.combos)); } }
-for (const bad of [bet('tan', '通常', [[9]], 100), bet('tan', '通常', [[1]], 150), bet('tan', '通常', [[1]], -100), bet('uren', '通常', [[1]], 100), bet('constructor', '通常', [[1]], 100), bet('tan', '通常', [[1]], 60000), bet('utan', '通常', [[1, 2], [3]], 100), null]) assert.strictEqual(K.cleanBets([bad], 50000), null, JSON.stringify(bad));
+for (const bad of [bet('tan', '通常', [[13]], 100), bet('waku', '通常', [[9], [1]], 100), bet('waku', '通常', [[2], [2]], 100), bet('tan', '通常', [[1]], 150), bet('tan', '通常', [[1]], -100), bet('uren', '通常', [[1]], 100), bet('constructor', '通常', [[1]], 100), bet('tan', '通常', [[1]], 60000), bet('utan', '通常', [[1, 2], [3]], 100), null]) assert.strictEqual(K.cleanBets([bad], 50000), null, JSON.stringify(bad));
 
 const R = new Room(); assert.strictEqual(R.hello(A, 'ワニ'), ''); assert(!R.start(1), '1人では始まらない');
 assert.strictEqual(R.hello(B, '<b>ワニ'), ''); assert(!/[<>]/.test(R.seat(B).name)); assert.notStrictEqual(R.seat(A).name, R.seat(B).name); R.setup(3, true); assert(R.start(123));

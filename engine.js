@@ -23,8 +23,11 @@
   const NAMES = HEAD.flatMap(h => TAIL.map(t => h + t)); // 並び順は voice/ の音声の番号と対応する。変えたら音声も作り直す
   /* 騎手。power=腕前の倍率、style=得意な脚質、surf=得意な馬場 */
   const JOCKEYS = [['手綱 さばき', 1.42, 1, '芝'], ['鞍馬 乗ノ助', 1.5, 2, ''], ['駆流 はやて', 1.3, 0, '芝'], ['追川 込太郎', 1.22, 3, 'ダート'], ['差田 キレオ', 1.12, 2, '芝'], ['逃田 しのぶ', 1.1, 0, 'ダート'], ['鐙 ふみお', 1.05, 1, ''], ['馬場 よしえ', 1, 2, 'ダート'], ['蹄 鉄平', .98, 1, 'ダート'], ['牧野 のびる', .94, 3, '芝'], ['鞭谷 しなる', .9, 0, ''], ['砂川 けむり', .88, 2, 'ダート'], ['芝浦 みどり', .86, 1, '芝'], ['人参 すきお', .8, 3, ''], ['新米 たろう', .74, 0, '芝'], ['寝坊 ゆうた', .72, 2, '']].map(([name, power, style, surf], id) => ({ id, name, power, style, surf, rate: Math.round(Math.pow(power, 1.6) * 11) }));
-  const VER = 2; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
-  const N = 8, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const VER = 3; // レースの計算を変えたら上げる(途中の対戦を安全に作り直すため)
+  const N = 12, FR = 8, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  /* 枠番。8頭までは1枠に1頭、それより多いと大きい枠から2頭ずつ入る(12頭なら1〜4枠が1頭、5〜8枠が2頭) */
+  const frame = (no, n = N) => { const one = FR * 2 - Math.max(FR, n); return no <= one ? no : one + Math.ceil((no - one) / 2); };
+  const inFrame = f => Array.from({ length: N }, (_, i) => i + 1).filter(no => frame(no) === f), second = no => no > 1 && frame(no - 1) === frame(no); // second=同じ枠の2頭目
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -36,19 +39,21 @@
   }
   const softmax = v => { const m = Math.max(...v), e = v.map(x => Math.exp(x - m)), s = e.reduce((a, b) => a + b); return e.map(x => x / s); };
 
-  /* 上位3頭の並び336通りの確率 */
+  /* 上位3頭の並び(12頭なら1320通り)の確率 */
   function orders(p) {
     const out = [];
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) if (b !== a) for (let c = 0; c < N; c++) if (c !== a && c !== b)
       out.push([a, b, c, p[a] * p[b] / Math.max(1e-12, 1 - p[a]) * p[c] / Math.max(1e-12, 1 - p[a] - p[b])]);
     return out;
   }
+  const byNum = (a, b) => { const x = a.split(/[->]/), y = b.split(/[->]/); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }; // 組を番号の順に並べる
   const key = (type, nums) => (TYPES[type].ordered ? nums : [...nums].sort((a, b) => a - b)).join(TYPES[type].ordered ? '>' : '-');
   /* 着順(馬番)から、その式別で当たりになる組の一覧 */
   function winners(type, t) {
     if (type === 'tan') return [key(type, [t[0]])];
     if (type === 'fuku') return t.slice(0, 3).map(x => key(type, [x]));
     if (type === 'wide') return [[0, 1], [0, 2], [1, 2]].map(([a, b]) => key(type, [t[a], t[b]]));
+    if (type === 'waku') return [key(type, [frame(t[0]), frame(t[1])])];
     return [key(type, t.slice(0, TYPES[type].n))];
   }
 
@@ -59,7 +64,7 @@
     while (names.size < N) { const s = r.pick(HEAD) + r.pick(TAIL); if (s.length <= 9) names.add(s); }
     const nm = [...names], far = clamp((dist - 1000) / 1500, 0, 1);
     const w = { spd: .5 - .22 * far, sta: .12 + .32 * far, pow: surface === 'ダート' ? .26 : .14 + (going === '重' ? .1 : going === '稍重' ? .05 : 0), gut: .16 };
-    const deck = [0, 1, 1, 2, 2, 3, r.pick([0, 1, 2]), r.pick([1, 2, 3])].map(s => [r(), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    const deck = [0, 1, 1, 1, 2, 2, 2, 3, 3, r.pick([0, 1]), r.pick([1, 2]), r.pick([2, 3])].map(s => [r(), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     const horses = nm.map((name, i) => {
       const base = 66 + r.norm() * 6, st = () => Math.round(clamp(base + r.norm() * 10, 35, 99));
       const h = { no: i + 1, name, spd: st(), sta: st(), pow: st(), gut: st(), style: deck[i], cond: r.pick([0, 1, 1, 2, 2, 2, 3, 3, 4]), coat: r.int(0, 5) };
@@ -129,6 +134,9 @@
   function methods(type) {
     const n = TYPES[type].n, o = TYPES[type].ordered, c = (l, m) => ({ l, multi: !!m });
     if (n === 1) return [{ id: 'n', name: '通常', cols: [c('選択', 1)] }];
+    if (type === 'waku') return [ // 枠は2頭入ることがあるので、同じ枠どうしの組も選べるように1つずつ選ぶ
+      { id: 'n', name: '通常', cols: [c('1つ目の枠'), c('2つ目の枠')] }, { id: 'a', name: 'ながし', cols: [c('軸'), c('相手', 1)] },
+      { id: 'b', name: 'ボックス', cols: [c('選択', 1)], box: true }, { id: 'f', name: 'フォーメーション', cols: [c('1つ目の枠', 1), c('2つ目の枠', 1)] }];
     if (n === 2) return [
       { id: 'n', name: '通常', cols: o ? [c('1着'), c('2着')] : [c('選択', 2)], pick: o ? 0 : 2 },
       ...(o ? [{ id: 'a1', name: '1着ながし', cols: [c('軸'), c('相手', 1)], multi: true }, { id: 'a2', name: '2着ながし', cols: [c('軸'), c('相手', 1)], perm: [1, 0], multi: true }] : [{ id: 'a', name: 'ながし', cols: [c('軸'), c('相手', 1)] }]),
@@ -151,13 +159,14 @@
   function expand(type, m, sel, multi) {
     const n = TYPES[type].n; let cols = sel;
     if (m.pick && sel[0].length !== m.pick) return [];
-    if (n === 1) return sel[0].map(String).sort();
+    if (n === 1) return sel[0].map(String).sort(byNum);
     if (m.box || m.pick) cols = Array(n).fill(sel[0]); else if (m.rep) cols = [sel[0], sel[1], sel[1]];
+    const again = h => type === 'waku' && !m.box && inFrame(h).length > 1; // 2頭いる枠は、同じ枠どうしでも買える
     let out = [[]];
-    for (const c of cols) out = out.flatMap(x => c.filter(h => !x.includes(h)).map(h => [...x, h]));
+    for (const c of cols) out = out.flatMap(x => c.filter(h => !x.includes(h) || again(h)).map(h => [...x, h]));
     if (m.perm) out = out.map(x => m.perm.map(k => x[k]));
     if (multi && m.multi) out = out.flatMap(perms);
-    return [...new Set(out.map(x => key(type, x)))].sort();
+    return [...new Set(out.map(x => key(type, x)))].sort(byNum);
   }
   function settle(bets, res) {
     let back = 0;
@@ -171,7 +180,7 @@
     if (!Array.isArray(list) || list.length > 2000) return null; const out = [];
     for (const b of list) {
       if (!b || !Object.prototype.hasOwnProperty.call(TYPES, b.type) || !Number.isInteger(b.unit) || b.unit < 100 || b.unit % 100 || !Array.isArray(b.sel)) return null;
-      const m = methods(b.type).find(x => x.name === b.method); if (!m || b.sel.length !== m.cols.length || !b.sel.every((c, i) => Array.isArray(c) && c.length <= (m.cols[i].multi ? N : 1) && new Set(c).size === c.length && c.every(h => Number.isInteger(h) && h >= 1 && h <= N))) return null;
+      const m = methods(b.type).find(x => x.name === b.method), top = b.type === 'waku' ? FR : N; if (!m || b.sel.length !== m.cols.length || !b.sel.every((c, i) => Array.isArray(c) && c.length <= (m.cols[i].multi ? top : 1) && new Set(c).size === c.length && c.every(h => Number.isInteger(h) && h >= 1 && h <= top))) return null;
       const multi = !!(b.multi && m.multi), combos = expand(b.type, m, b.sel, multi); if (!combos.length) return null; out.push({ type: b.type, method: m.name, multi, sel: b.sel.map(c => [...c]), combos, unit: b.unit });
     }
     return stake(out) <= limit ? out : null;
@@ -191,17 +200,32 @@
     const style = race.horses.map(h => [9, 4, -4, -10][h.style] * bump(prog));
     return { prog, ord: orders(softmax(x.map((v, i) => (v - lead - style[i]) / (1 + 15 * rem) + Math.log(race.q[i]) * Math.min(1, rem * 1.4)))) };
   }
-  function hitProb(bet, ord) {
-    const s = new Set(bet.combos); let p = 0;
-    for (const [a, b, c, x] of ord) if (winners(bet.type, [a + 1, b + 1, c + 1]).some(k => s.has(k))) p += x;
+  function hitProb(bet, ord) { // 並びの数が多いので、買った組に印を付けた表を引いて数える
+    const B = N + 1, m = new Uint8Array(B * B * B), t = bet.type, { ordered } = TYPES[t]; let p = 0;
+    for (const k of bet.combos) { const a = k.split(/[->]/).map(Number); for (const x of ordered ? [a] : perms(a)) m[x.reduce((v, n) => v * B + n, 0)] = 1; }
+    const f = { tan: a => m[a], fuku: (a, b, c) => m[a] || m[b] || m[c], waku: (a, b) => m[frame(a) * B + frame(b)], uren: (a, b) => m[a * B + b], utan: (a, b) => m[a * B + b], wide: (a, b, c) => m[a * B + b] || m[a * B + c] || m[b * B + c], fuku3: (a, b, c) => m[(a * B + b) * B + c], tan3: (a, b, c) => m[(a * B + b) * B + c] }[t];
+    for (const [a, b, c, x] of ord) if (f(a + 1, b + 1, c + 1)) p += x;
     return p;
   }
-  /* 0シブい 1これから 2アツい 3激アツ */
-  function heat(p, p0, prog) {
-    if (prog < .15) return 1;
-    if (p >= .55 && prog > .5 || p >= .3 && p > p0 * 6 && prog > .6) return 3;
-    if (p >= .3 && p > p0 * .9 || p >= .06 && p > p0 * 2.2) return 2;
-    if (p < p0 * .4 || prog > .7 && p < .05) return 0;
+  /* いまの位置のままゴールすれば当たる形まで、あと何m足りないか(0なら、いま当たっている)。x は各馬の見えている位置 */
+  function gapNow(bet, x) {
+    const s = [...x].sort((a, b) => b - a), t = bet.type, { ordered, need } = TYPES[t], back = no => Math.max(0, s[need - 1] - x[no - 1]); let g = Infinity;
+    for (const k of bet.combos) {
+      const a = k.split(/[->]/).map(Number); let d;
+      if (t === 'waku') { d = Infinity; for (const p of inFrame(a[0])) for (const q of inFrame(a[1])) if (p !== q) d = Math.min(d, Math.max(back(p), back(q))); }
+      else d = Math.max(...a.map((no, i) => ordered ? Math.abs(s[i] - x[no - 1]) : back(no)));
+      if (d < g) g = d;
+    }
+    return g;
+  }
+  /* 0シブい 1これから 2アツい 3激アツ。
+     p=当たりそうな度合い p0=出走前の値 prog=進み具合 gap=gapNow。「アツい」以上は、いま当たる位置か、すぐ手前(約1馬身)にいるときだけ */
+  function heat(p, p0, prog, gap) {
+    if (prog < .15) return 1; const rem = 1 - prog, inside = gap < .3, near = gap < (prog > .9 ? 1.2 : 2.6);
+    if (inside && prog > .6 && (p >= .55 || p >= .3 && p > p0 * 6)) return 3;
+    if (inside && prog > .35 && (p >= .25 || p > p0 * 1.5 || prog > .8)) return 2;
+    if (near && prog > .5 && p >= .3) return 2;
+    if (gap > 5 + 26 * rem || !near && prog > .7 && p < .08) return 0; // 残りの距離では届きにくい差
     return 1;
   }
 
@@ -218,7 +242,7 @@
     const add = (type, id, sel, money) => { const m = methods(type).find(x => x.id === id), combos = expand(type, m, sel, false), unit = Math.floor(money / combos.length / 100) * 100; if (unit >= 100 && stake(out) + unit * combos.length <= bal) out.push({ type, method: m.name, sel, combos, unit }); };
     if (kind === 'safe') { add('fuku', 'n', [[rank[0]]], budget * .6); add('wide', 'b', [rank.slice(0, 3)], budget * .4); }
     else if (kind === 'data') { add('uren', 'a', [[real[0]], real.slice(1, 4)], budget * .5); add('fuku3', 'b', [real.slice(0, 4)], budget * .5); }
-    else { const h = rank[r.int(3, 5)]; add('tan', 'n', [[h]], budget * .35); add('tan3', 'f', [[h, rank[0]], [h, rank[0], rank[1]], [rank[0], rank[1], rank[2], h]], budget * .65); }
+    else { const h = rank[r.int(3, 6)]; add('tan', 'n', [[h]], budget * .35); add('tan3', 'f', [[h, rank[0]], [h, rank[0], rank[1]], [rank[0], rank[1], rank[2], h]], budget * .65); }
     if (!out.length && bal >= 100) add('tan', 'n', [[rank[0]]], Math.min(bal, 500));
     return out;
   }
@@ -227,6 +251,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);

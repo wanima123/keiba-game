@@ -4,12 +4,12 @@ src=open(ROOT+'/engine.js').read()
 H=re.search(r"const HEAD = '([^']+)'",src)[1].split();T=re.search(r"const TAIL = '([^']+)'",src)[1].split()
 NAMES=[h+t for h in H for t in T]
 VAR={'c':'{}、','e':'{}！','k':'{}か！','o':'{}が追う！','g':'{}、ゴールイン！','t':'{}が先頭！','m':'{}も来た！'}
-bn=['','いちばん','にばん','さんばん','よんばん','ごばん','ろくばん','ななばん','はちばん']
+bn=['','いちばん','にばん','さんばん','よんばん','ごばん','ろくばん','ななばん','はちばん','きゅうばん','じゅうばん','じゅういちばん','じゅうにばん']
 num=lambda n:(['','じゅう','にじゅう','さんじゅう'][n//10]+['','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'][n%10])
 def shin(n):
     s=num(n)+'ばしん'; return s.replace('じゅうばしん','じゅうばしん')
 F={'start':'スタートしました！','lead':'先頭は、','n2':'2番手に、','n3':'3番手に、','next':'続いて、','mid':'ちゅうだんに、','back':'こうほうに、','last':'さいこうほうは、','str':'さあ直線！先頭は、','r200':'残り200を切った！','c3':'第3コーナーに入ります。先頭は、','c4':'第4コーナーへ。','d1600':'残り1600メートルを切りました。','d1000':'残り1000メートルを切りました。','d600':'残り600メートルを切りました。','chg':'先頭が変わった！','pop':'一番人気の、','far':'先頭からさいこうほうまで、およそ、','narab':'まったく並んだ！','epi1':'一番人気に応えました！','todoku':'届くか！'}
-for i in range(1,9):
+for i in range(1,13):
     F[f'ima{i}']=f'今、{bn[i]}手。'
     for p,r in((1,'いっちゃく'),(2,'にちゃく'),(3,'さんちゃく')):F[f'r{p}{i}']=f'{r}、{bn[i]}、'
     if i>=6:F[f'epi{i}']=f'{bn[i]}人気の、げきそう！波乱の決着です！'
@@ -21,7 +21,7 @@ for d in (1000,1200,1400,1600,1700,1800):F[f'D{d}']=f'ダート、{d}メート�
 # 払戻金の場内アナウンス。金額は「千・百・十」の部品をつなぐ。最後の部品だけ「円」まで一息で言う
 F.update({'kaku':'確定いたしました。','oshi':'はらいもどしきんを、おしらせいたします。','owari':'以上で、ございます。','ytan':'たんしょう。','yfuku':'ふくしょう。','ywaku':'わくれん。','yuren':'うまれん。','ywide':'ワイド。','yutan':'うまたん。','yfuku3':'さんれんぷく。','ytan3':'さんれんたん。','man':'まん、','myen':'まんえん。'})
 Q=['','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];HY=['','ひゃく','にひゃく','さんびゃく','よんひゃく','ごひゃく','ろっぴゃく','ななひゃく','はっぴゃく','きゅうひゃく'];SE=['','せん','にせん','さんぜん','よんせん','ごせん','ろくせん','ななせん','はっせん','きゅうせん']
-for i in range(1,9):F[f'a{i}']=f'{bn[i]}。';F[f'k{i}']=f'{Q[i]}、'
+for i in range(1,13):F[f'a{i}']=f'{bn[i]}。';F[f'k{i}']=f'{num(i)}、'
 for i in range(1,10):
     ju=(Q[i] if i>1 else '')+'じゅう';F[f'q{i}']=Q[i]+'、'
     for c,w in(('j',ju),('h',HY[i]),('s',SE[i])):F[f'{c}{i}']=w+'、';F[f'{c}y{i}']=w+'えん。'
@@ -30,7 +30,7 @@ for n in range(4,31):F[f'b{n}']=shin(n)+'。'
 #   KOKORO=/path python tools/voice/build.py [分担番号 全体数]      馬名の部品を voice/ に作る(作成済みは飛ばす)
 #   KOKORO=/path python tools/voice/build.py index                  位置の一覧 voice/index.js をまとめる
 OUT=ROOT+'/voice';os.makedirs(OUT,exist_ok=True);SR=24000;GAP=.15
-HOT={'start','str','r200','chg','narab','epi1','epi6','epi7','epi8','todoku'}
+HOT={'start','str','r200','chg','narab','epi1',*(f'epi{i}' for i in range(6,13)),'todoku'}
 def load(): # 前に作った一覧。作り直していない分はここから引き継ぐ(決まり文句を直すときは voice/fix.mp3 を消してから作る)
     try: return json.loads(open(OUT+'/index.js').read().split('.exports=',1)[1].rsplit(';',1)[0])['clips']
     except Exception: return {}
@@ -65,7 +65,7 @@ def main():
         if os.path.exists(f'{OUT}/{key}.mp3') and (os.path.exists(f'{OUT}/{key}.json') or key in old):return
         z=np.zeros(int(SR*GAP));buf=[z];pos=len(z);ix={}
         for n,t,h in items:
-            w=say(t,h,key=='fix' and bool(re.match(r'(y[a-z]+3?|man|myen|kaku|[akq]\d|[jhs]y?\d)$',n)));ix[n]=[round(pos/SR,3),round(len(w)/SR,3)];buf+=[w,z];pos+=len(w)+len(z)
+            w=say(t,h,key=='fix' and bool(re.match(r'(y[a-z]+3?|man|myen|kaku|[akq]\d+|[jhs]y?\d)$',n)));ix[n]=[round(pos/SR,3),round(len(w)/SR,3)];buf+=[w,z];pos+=len(w)+len(z)
         d=(np.clip(np.concatenate(buf),-1,1)*32767).astype('<i2').tobytes()
         subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','-','-b:a','40k',f'{OUT}/{key}.mp3'],input=d,check=True);json.dump(ix,open(f'{OUT}/{key}.json','w'))
     if part==0: put('fix',[(n,t,n in HOT) for n,t in F.items()])

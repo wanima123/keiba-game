@@ -4,7 +4,7 @@
   const WAKU = ['#ffffff', '#1c1c1e', '#e0242b', '#1f5fd0', '#f6d21c', '#1d9a4a', '#f28a1b', '#f58fb4'];
   const INK = ['#111', '#fff', '#fff', '#fff', '#111', '#fff', '#111', '#111'];
   const COAT = [['#9a4f22', '#c98a4b'], ['#5d3019', '#1b120d'], ['#3a2017', '#120c0a'], ['#c9c9c6', '#8f9092'], ['#211d1e', '#0c0b0c'], ['#7c3e1d', '#1c110b']];
-  const W = 20, SKY = {
+  const W = 22, GW = 1.62, SKY = {
     day: { top: '#2f86d6', low: '#cfe9f7', sun: 2.5, amb: 1.5, sunc: '#fff4dc', grass: 1 },
     dusk: { top: '#4a5fa8', low: '#ffb27a', sun: 2.3, amb: 1.25, sunc: '#ffc08a', grass: .95 },
     night: { top: '#0b1734', low: '#2c4a78', sun: 2.1, amb: 1.2, sunc: '#e6efff', grass: .8 }
@@ -71,15 +71,15 @@
       m.frustumCulled = false; this.scene.add(m); return m;
     }
 
-    /* ---- パドック: 係の人に引かれて8頭が周回する。調子が、歩き方と首の高さに出る ---- */
+    /* ---- パドック: 係の人に引かれて12頭が周回する。調子が、歩き方と首の高さに出る ---- */
     paddock(race) {
-      this.stop(); this.dispose(); this.demo = false; this.pause = false; this.onFocus = null; this.focus = -1; const sc = this.scene = new T3.Scene(), sk = SKY[race.sky], rnd = K.rng(race.seed + race.no * 7), P = this.pad = { race, u: 0, t: 0, i: 0, A: 10, B: 7 };
+      this.stop(); this.dispose(); this.demo = false; this.pause = false; this.onFocus = null; this.focus = -1; const sc = this.scene = new T3.Scene(), sk = SKY[race.sky], rnd = K.rng(race.seed + race.no * 7), P = this.pad = { race, u: 0, t: 0, i: 0, A: 14, B: 9.5 };
       sc.background = new T3.Color(sk.low); sc.fog = new T3.Fog(sk.low, 40, 120); sc.add(new T3.HemisphereLight('#eef6ff', '#6d7f58', sk.amb + .25)); const sun = new T3.DirectionalLight(sk.sunc, sk.sun); sun.position.set(-8, 16, 12); sc.add(sun);
       const flat = (g, c, y) => { const m = new T3.Mesh(g, new T3.MeshLambertMaterial({ color: c })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); return m; }, oval = (r, c, y) => flat(new T3.CircleGeometry(1, 56), c, y).scale.set(P.A + r, P.B + r, 1);
       flat(new T3.PlaneGeometry(260, 260), '#a9b0a4', -.06); oval(3.2, '#5fae49', -.04); oval(1.5, '#b9725a', -.02); oval(-1.5, '#62b248', 0);
       const at = (a, r) => [Math.cos(a) * (P.A + r), Math.sin(a) * (P.B + r)], pts = []; for (let k = 0; k <= 60; k++) { const [x, z] = at(k / 60 * Math.PI * 2, 2.3); pts.push(V(x, 1.05, z)); }
       sc.add(new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts, true), 120, .05, 5, true), new T3.MeshLambertMaterial({ color: '#fff' }))); this.inst(new T3.BoxGeometry(1, 1, 1), pts.map(p => [p.x, .5, p.z, .07, 1.05, .07]));
-      const pal = ['#e85d5d', '#f4f1e6', '#3d6fb8', '#f2c230', '#363b45', '#8bc1d9', '#ef8f4e', '#7a5a9a'], cr = [], hd = []; for (let k = 0; k < 230; k++) { const row = k % 3, [x, z] = at(rnd() * Math.PI * 2, 4 + row * 1.1 + rnd() * .4), y = .72 + row * .34 + rnd() * .1; cr.push([x, y, z, .56, .86, .46, 0, rnd.pick(pal)]); hd.push([x, y + .76, z, .15, .17, .15, 0, rnd.pick(['#e9b78e', '#d9a176', '#3a2a20'])]); }
+      const pal = ['#e85d5d', '#f4f1e6', '#3d6fb8', '#f2c230', '#363b45', '#8bc1d9', '#ef8f4e', '#7a5a9a'], cr = [], hd = []; for (let k = 0; k < 320; k++) { const row = k % 3, [x, z] = at(rnd() * Math.PI * 2, 4 + row * 1.1 + rnd() * .4), y = .72 + row * .34 + rnd() * .1; cr.push([x, y, z, .56, .86, .46, 0, rnd.pick(pal)]); hd.push([x, y + .76, z, .15, .17, .15, 0, rnd.pick(['#e9b78e', '#d9a176', '#3a2a20'])]); }
       this.inst(new T3.CapsuleGeometry(.45, .7, 3, 8), cr); this.inst(new T3.SphereGeometry(1, 9, 7), hd);
       const tr = [], tk = []; for (let k = 0; k < 26; k++) { const [x, z] = at(k / 26 * Math.PI * 2, 13 + rnd() * 7), s = 1 + rnd() * .7; tk.push([x, 1.6 * s, z, .3, 3.2 * s, .3]); tr.push([x, 4.4 * s, z, 2.4 * s, 2.7 * s, 2.4 * s, 0, rnd.pick(['#2f6f35', '#3c8240', '#4c8d3c'])]); } this.inst(new T3.IcosahedronGeometry(1, 2), tr); this.inst(new T3.CylinderGeometry(.6, 1, 1, 6), tk, '#6b4a30');
       const bs = []; for (let k = 0; k < 40; k++) { const [x, z] = [(rnd() - .5) * 7, (rnd() - .5) * 3]; bs.push([x, .16, z, .3, .24, .3, 0, rnd.pick(['#e85d7a', '#f6d21c', '#ffffff', '#3f8f3b', '#3f8f3b'])]); } this.inst(new T3.IcosahedronGeometry(1, 1), bs);
@@ -89,9 +89,9 @@
       this.padStep(0, true);
     }
     padStep(dt, cut) {
-      const P = this.pad; P.t += dt; P.u += dt * 1.25; const at = s => { const a = -s / 8.6; return [Math.cos(a) * P.A, Math.sin(a) * P.B, a]; };
+      const P = this.pad; P.t += dt; P.u += dt * 1.25; const at = s => { const a = -s / 11.6; return [Math.cos(a) * P.A, Math.sin(a) * P.B, a]; };
       this.h.forEach((m, i) => {
-        const s = P.u + (7 - i) * 8.6 * Math.PI / 4, [x, z, a] = at(s), c = P.race.horses[i].cond, e = [.55, .75, 1, 1.18, 1.38][c], hx = Math.sin(a) * P.A, hz = -Math.cos(a) * P.B, ph = s / 1.75 * Math.PI * 2; m.G.position.set(x, 0, z); m.G.rotation.y = Math.atan2(-hz, hx); m.at = [x, z, a];
+        const s = P.u + (K.N - 1 - i) * 11.6 * Math.PI * 2 / K.N, [x, z, a] = at(s), c = P.race.horses[i].cond, e = [.55, .75, 1, 1.18, 1.38][c], hx = Math.sin(a) * P.A, hz = -Math.cos(a) * P.B, ph = s / 1.75 * Math.PI * 2; m.G.position.set(x, 0, z); m.G.rotation.y = Math.atan2(-hz, hx); m.at = [x, z, a];
         m.B.position.y = .016 * e * Math.sin(ph * 2); m.B.rotation.z = .012 * Math.sin(ph * 2 + 1); m.N.rotation.z = [-.52, -.34, -.18, -.05, .06][c] + .05 * e * Math.sin(ph * 2 + .8) + (c === 4 ? .1 * Math.max(0, Math.sin(P.t * 1.7 + i)) ** 4 : 0); m.tail.rotation.z = .05; m.tail.rotation.x = .28 * e * Math.sin(P.t * 2.1 + i * 1.7);
         [0, .5, .25, .75].forEach((o, k) => { const l = m.legs[k], q = ph - o * Math.PI * 2; l.a.rotation.z = .33 * Math.min(1.15, .55 + e * .45) * Math.sin(q); l.b.rotation.z = -.62 * e * Math.max(0, Math.cos(q)) - .03; }); m.man.forEach((l, k) => { l.rotation.z = .42 * Math.sin(ph * 1.15 + k * Math.PI); });
       });
@@ -114,7 +114,7 @@
     load(race, res, mine = []) {
       this.pad = null; this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
       this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.hold = 0; this.pause = false;
-      this.lat = race.horses.map((_, i) => 2 + i * 1.75); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
+      this.lat = race.horses.map((_, i) => 2 + i * GW); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
       this.k = K.playK(race, res);
       const sc = this.scene = new T3.Scene(), sk = SKY[race.sky]; this.flat = new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide });
       sc.background = new T3.Color(sk.low); sc.fog = new T3.Fog(sk.low, 260, 900);
@@ -177,15 +177,15 @@
       G.position.set(a.x, 0, a.z - 3); sc.add(G);
     }
     gate() {
-      const G = this.gateG = new T3.Group(), p = []; const w = 1.75;
-      for (let i = 0; i <= 8; i++) p.push([new T3.BoxGeometry(3.4, 2.5, .12), i % 2 ? '#f3f5f4' : '#1d7a48', [0, 1.25, (i - .5) * w]]);
-      p.push([new T3.BoxGeometry(3.4, .8, w * 8 + .2), '#1d7a48', [0, 2.9, 3.5 * w]], [new T3.BoxGeometry(3.5, .16, w * 8 + .3), '#fff', [0, 3.35, 3.5 * w]]);
+      const G = this.gateG = new T3.Group(), p = []; const w = GW, n = K.N;
+      for (let i = 0; i <= n; i++) p.push([new T3.BoxGeometry(3.4, 2.5, .12), i % 2 ? '#f3f5f4' : '#1d7a48', [0, 1.25, (i - .5) * w]]);
+      p.push([new T3.BoxGeometry(3.4, .8, w * n + .2), '#1d7a48', [0, 2.9, (n - 1) / 2 * w]], [new T3.BoxGeometry(3.5, .16, w * n + .3), '#fff', [0, 3.35, (n - 1) / 2 * w]]);
       G.add(new T3.Mesh(merge(p), this.mat));
       const a = this.at(this.start, 2); G.position.set(a.x - a.hx * .4, 0, a.z - a.hz * .4); G.rotation.y = Math.atan2(-a.hz, a.hx); if (this.v.dir < 0) G.scale.z = -1; this.scene.add(G);
       if (this.v.dir < 0) G.children[0].material = this.flat;
     }
     horse(h, i, mine, bare) { // bare=騎手なし(パドック用)
-      const G = new T3.Group(), B = new T3.Group(), [c, dk] = COAT[h.coat], col = WAKU[i], S = (a, b, d) => { const g = new T3.SphereGeometry(1, 14, 10); g.scale(a, b, d); return g; }, sub = i === 1 ? '#f1f1f1' : i === 0 ? '#c9d2d8' : '#ffffff';
+      const G = new T3.Group(), B = new T3.Group(), [c, dk] = COAT[h.coat], w = K.frame(h.no) - 1, two = K.second(h.no), col = WAKU[w], ink = INK[w], S = (a, b, d) => { const g = new T3.SphereGeometry(1, 14, 10); g.scale(a, b, d); return g; }, sub = w === 1 ? '#f1f1f1' : w === 0 ? '#c9d2d8' : '#ffffff';
       const cap = (r, l) => new T3.CapsuleGeometry(r, l, 3, 8);
       B.add(new T3.Mesh(merge([
         [S(.92, .37, .3), c, [0, 1.3, 0]], [S(.46, .43, .33), c, [-.62, 1.33, 0]], [S(.42, .43, .29), c, [.6, 1.3, 0]],
@@ -195,9 +195,9 @@
         [cap(.075, .26), '#1a1a1a', [-.06, 1.55, .33], [0, 0, -.7]], [cap(.075, .26), '#1a1a1a', [-.06, 1.55, -.33], [0, 0, -.7]],
         [cap(.18, .42), col, [.18, 2.08, 0], [0, 0, -1.12]], [new T3.CylinderGeometry(.196, .196, .13, 12), sub, [.18, 2.08, 0], [0, 0, -1.12]],
         [cap(.065, .4), col, [.52, 1.95, .17], [0, 0, 1.05]], [cap(.065, .4), col, [.52, 1.95, -.17], [0, 0, 1.05]],
-        [S(.135, .14, .125), '#e9b78e', [.55, 2.27, 0]], [S(.165, .135, .155), col, [.54, 2.35, 0]], [new T3.BoxGeometry(.17, .03, .2), col, [.7, 2.32, 0]]])
+        [S(.135, .14, .125), '#e9b78e', [.55, 2.27, 0]], [S(.165, .135, .155), col, [.54, 2.35, 0]], ...(two ? [[S(.075, .146, .163), '#ffffff', [.54, 2.352, 0]]] : []), [new T3.BoxGeometry(.17, .03, .2), col, [.7, 2.32, 0]]])
       ]), this.mat));
-      const num = tex(128, 96, (x, w, hh) => { x.fillStyle = col; x.fillRect(0, 0, w, hh); x.fillStyle = INK[i]; x.font = '900 82px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, w / 2, hh / 2 + 6); }), nm = new T3.MeshLambertMaterial({ map: num });
+      const num = tex(128, 96, (x, w, hh) => { x.fillStyle = col; x.fillRect(0, 0, w, hh); x.fillStyle = ink; x.font = '900 82px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, w / 2, hh / 2 + 6); }), nm = new T3.MeshLambertMaterial({ map: num });
       for (const z of [1, -1]) { const m = new T3.Mesh(new T3.PlaneGeometry(.58, .4), nm); m.position.set(-.02, 1.42, z * .336); if (z < 0) m.rotation.y = Math.PI; B.add(m); }
       const N = new T3.Group(); N.position.set(.82, 1.46, 0);
       N.add(new T3.Mesh(merge([
@@ -211,7 +211,7 @@
       const legs = [[-.68, .17, 0, 1], [-.68, -.17, .13, 1], [.62, .15, .5, 0], [.62, -.15, .63, 0]].map(([x, z, ph, hind]) => { const a = new T3.Group(), b = new T3.Group(); a.position.set(x, 1.1, z); b.position.y = -.53; a.add(new T3.Mesh(up, this.mat), b); b.add(new T3.Mesh(lo, this.mat)); B.add(a); return { a, b, ph, hind }; });
       G.add(B);
       const sh = new T3.Mesh(new T3.CircleGeometry(1, 20), new T3.MeshBasicMaterial({ color: '#0b1a08', transparent: true, opacity: .34, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.set(1.35, .48, 1); sh.position.y = .025; G.add(sh);
-      const tag = new T3.Sprite(new T3.SpriteMaterial({ depthTest: false, transparent: true, map: tex(128, 160, (x) => { if (mine) { x.fillStyle = '#d5202c'; x.beginPath(); x.moveTo(40, 118); x.lineTo(88, 118); x.lineTo(64, 156); x.fill(); } x.fillStyle = mine ? '#d5202c' : 'rgba(10,30,18,.55)'; x.beginPath(); x.roundRect(4, 4, 120, 116, 26); x.fill(); x.fillStyle = col; x.beginPath(); x.roundRect(16, 16, 96, 92, 16); x.fill(); x.fillStyle = INK[i]; x.font = '900 78px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, 64, 66); }) })); tag.position.y = 3.15; tag.renderOrder = 5; G.add(tag);
+      const tag = new T3.Sprite(new T3.SpriteMaterial({ depthTest: false, transparent: true, map: tex(128, 160, (x) => { if (mine) { x.fillStyle = '#d5202c'; x.beginPath(); x.moveTo(40, 118); x.lineTo(88, 118); x.lineTo(64, 156); x.fill(); } x.fillStyle = mine ? '#d5202c' : 'rgba(10,30,18,.55)'; x.beginPath(); x.roundRect(4, 4, 120, 116, 26); x.fill(); x.fillStyle = col; x.beginPath(); x.roundRect(16, 16, 96, 92, 16); x.fill(); x.fillStyle = ink; x.font = '900 78px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(h.no, 64, 66); }) })); tag.position.y = 3.15; tag.renderOrder = 5; G.add(tag);
       this.scene.add(G); return { G, B, N, tail, legs, tag, mine };
     }
     dispose() { if (!this.scene) return; this.scene.traverse(o => { o.geometry?.dispose(); const m = o.material; if (m && m !== this.mat) { m.map?.dispose(); m.dispose(); } }); this.scene = null; }
@@ -223,9 +223,10 @@
       // 横位置: 内に寄りつつ、重なる馬は外へ。直線では広がる
       const spread = K.ss(420, 200, rem), pack = K.ss(10, 160, lead);
       ord.forEach((i, r) => {
-        let want = lerp(2 + i * 1.75, 1.5, pack); if (spread) want = lerp(want, 2 + ((i * 5 + 3) % 8) * 1.45, spread);
+        let want = lerp(2 + i * GW, 1.5, pack); if (spread) want = lerp(want, 2 + ((i * 5 + 3) % n) * 1.08, spread);
         for (const j of ord) { if (j === i) break; if (Math.abs(x[j] - x[i]) < 3 && Math.abs(this.lat[j] - want) < 1.25) want = this.lat[j] + 1.3; }
-        want = Math.min(want, W - 2); const d = want - this.lat[i], sp = 1.5 * dt; this.lat[i] += Math.max(-sp, Math.min(sp, d));
+        want = Math.min(want, lerp(W - 2, 15.2, spread)); // 直線では、ゴールのカメラに近づきすぎないようにする
+        const d = want - this.lat[i], sp = 1.5 * dt; this.lat[i] += Math.max(-sp, Math.min(sp, d));
       });
       for (let i = 0; i < n; i++) {
         const h = this.h[i], a = this.at(this.start + x[i], this.lat[i]), run = Math.min(1, x[i] / 14); h.G.position.set(a.x, 0, a.z); h.G.rotation.y = Math.atan2(-a.hz, a.hx);
@@ -250,7 +251,7 @@
       let hf = 44, look = tgt;
       const b = this.demo ? 0 : K.ss(140, 95, rem); this.slow = b >= 1;
       if (b > 0) { // ゴール線の真横に置いた固定カメラ。向かってくる馬群を見て、最後は真横で止まる
-        const gp = this.at(this.fin, W - 1.5), gl = this.at(this.fin, 4.5), back = Math.max(0, rem) * K.ss(2, 14, rem), k = K.ss(0, 60, back);
+        const gp = this.at(this.fin, 19.3), gl = this.at(this.fin, 4.5), back = Math.max(0, rem) * K.ss(2, 14, rem), k = K.ss(0, 60, back);
         const gpos = V(gp.x, 2.7, gp.z), gt = V(gl.x - back * a.hx * 1, lerp(2.5, 1.6, k), lerp(gl.z, gl.z - 1.5, k));
         pos.lerp(gpos, b); look = tgt.clone().lerp(gt, b); hf = lerp(44, lerp(asp < 1 ? 50 : 62, 22, k), b);
       }
@@ -267,7 +268,7 @@
       this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
       if (this.t > .3) { this.gateT += dt; this.gateG.visible = this.lead < 90; }
       const ty = 1; this.h.forEach((h, i) => { const s = Math.min(2.2, Math.max(.8, h.G.position.distanceTo(this.cam.position) * .042)) * (h.mine ? 1.15 : .9) * ty; h.tag.scale.set(s, s * 1.25, 1); h.tag.position.y = 2.65 + s * .62; h.tag.visible = !this.demo; h.tag.material.opacity = this.focus < 0 || this.h[this.focus] === h ? 1 : .35; });
-      const o = this.res.order; while (this.crossed.length < 8 && this.t >= this.res.T[o[this.crossed.length] - 1]) this.crossed.push(o[this.crossed.length]);
+      const o = this.res.order; while (this.crossed.length < K.N && this.t >= this.res.T[o[this.crossed.length] - 1]) this.crossed.push(o[this.crossed.length]);
     }
     play(onFrame) { this.onFrame = onFrame; this.on = true; this.last = 0; cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop); }
     stop() { this.on = false; cancelAnimationFrame(this.raf); }
@@ -275,6 +276,8 @@
       if (!this.on) return; if (this.pad && this.last && now - this.last < 31) { this.raf = requestAnimationFrame(this.loop); return; } // パドックは毎秒30コマで電池を節約
       const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : .016; this.last = now;
       if (this.pause) { this.r.render(this.scene, this.cam); this.raf = requestAnimationFrame(this.loop); return; }
+      // 端末が追いつかないときは、画面の細かさを一段ずつ下げて滑らかさを保つ
+      if (!this.pad && now - (this.chk || 0) > 1500) { const f = this.fr || 0, px = this.r.getPixelRatio(); if (this.chk && f && f < 48 && now - this.chk < 2500 && px > 1.1) { this.r.setPixelRatio(Math.max(1.1, px - .3)); this.size(); } this.chk = now; this.fr = 0; } this.fr = (this.fr || 0) + 1;
       this.step(dt); this.r.render(this.scene, this.cam); this.raf = requestAnimationFrame(this.loop); this.onFrame?.(dt);
     }
     bindTouch() {

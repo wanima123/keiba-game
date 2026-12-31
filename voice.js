@@ -28,14 +28,15 @@
       return this.filler(s, k, n, N);
     }
     filler(s, k, n, N) { // 前から順に隊列を紹介し、合間に買った馬と1番人気の位置を伝える
-      const pop = this.r.horses.findIndex(h => h.pop === 1), at = i => k.indexOf(i) + 1, far = Math.min(30, Math.round((s.x[k[0]] - s.x[k[7]]) / 2.4));
-      for (let c = 0; c < 6; c++) switch (this.i++ % 6) {
+      const pop = this.r.horses.findIndex(h => h.pop === 1), at = i => k.indexOf(i) + 1, far = Math.min(30, Math.round((s.x[k[0]] - s.x[k[k.length - 1]]) / 2.4));
+      for (let c = 0; c < 7; c++) switch (this.i++ % 7) {
         case 0: this.said = k[0]; return { text: `先頭は${n(0)}、2番手に${n(1)}`, parts: ['lead', N(k[0]), 'n2', N(k[1])] };
         case 1: return { text: `3番手に${n(2)}、続いて${n(3)}`, parts: ['n3', N(k[2]), 'next', N(k[3])] };
-        case 2: return { text: `中団に${n(4)}、${n(5)}`, parts: ['mid', N(k[4]), N(k[5])] };
-        case 3: return { text: `後方に${n(6)}、最後方は${n(7)}`, parts: ['back', N(k[6]), 'last', N(k[7])] };
-        case 4: return { text: `1番人気の${this.n(pop)}、いま${at(pop)}番手`, parts: ['pop', N(pop), 'ima' + at(pop)] };
-        case 5: if (far >= 4) return { text: `先頭から最後方まで、およそ${far}馬身`, parts: ['far', 'b' + far] };
+        case 2: return { text: `中団に${n(4)}、${n(5)}、${n(6)}`, parts: ['mid', N(k[4]), N(k[5]), N(k[6])] };
+        case 3: return { text: `続いて${n(7)}、${n(8)}`, parts: ['next', N(k[7]), N(k[8])] };
+        case 4: return { text: `後方に${n(9)}、${n(10)}、最後方は${n(11)}`, parts: ['back', N(k[9]), N(k[10]), 'last', N(k[11])] };
+        case 5: return { text: `1番人気の${this.n(pop)}、いま${at(pop)}番手`, parts: ['pop', N(pop), 'ima' + at(pop)] };
+        case 6: if (far >= 4) return { text: `先頭から最後方まで、およそ${far}馬身`, parts: ['far', 'b' + far] };
       }
       return null;
     }
@@ -55,7 +56,7 @@
     while (real < 300) {
       const x = race.horses.map((_, i) => K.pos(race, res, i, t)), rank = x.map((_, i) => i).sort((a, b) => x[b] - x[a]), lead = x[rank[0]], crossed = res.order.filter(o => t >= res.T[o - 1]);
       const u = c.next({ lead, x, rank, crossed, slow: race.dist - lead <= 95, busy: real < until, dt }); if (u) { run.push({ ...u, at: t }); until = real + span(race, u) + .16; }
-      if (crossed.length === 8 && (end += dt) > 6) break; real += dt; t += dt * K.playRate(race, res, k, lead, t);
+      if (crossed.length === K.N && (end += dt) > 6) break; real += dt; t += dt * K.playRate(race, res, k, lead, t);
     }
     return { pre: [open, gate], fan, go, run };
   }
@@ -76,7 +77,7 @@
   const yomi = t => YOMI.reduce((a, [k, y]) => a.split(k).join(y), t.replace(/(\d+)R/, '第$1レース'));
   if (typeof module !== 'undefined') { module.exports = { payLines, yenParts, script, span, yomi }; return; }
 
-  /* 内蔵の男性の声。voice/ の部品をつなぎ合わせて話すので、どの端末でも同じ声になる。そのレースの8頭ぶんだけ読み込む */
+  /* 内蔵の男性の声。voice/ の部品をつなぎ合わせて話すので、どの端末でも同じ声になる。そのレースの12頭ぶんだけ読み込む */
   const Pack = {
     raw: {}, buf: {}, ix: IX, want: [], src: [], err: '',
     get(k) { return this.raw[k] || (this.raw[k] = fetch(`voice/${k}.mp3`).then(r => { if (!r.ok) throw new Error('読み込み ' + r.status); return r.arrayBuffer(); }).catch(e => { delete this.raw[k]; throw e; })); },
