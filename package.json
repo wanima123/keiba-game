@@ -10,8 +10,10 @@
     "test:online": "node tests/online.test.js"
   },
   "devDependencies": {
+    "aedes": "^0.51.3",
     "peer": "^1.0.2",
     "playwright": "^1.48.0",
-    "three": "0.160.0"
+    "three": "0.160.0",
+    "ws": "^8.23.4"
   }
 }
