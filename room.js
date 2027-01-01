@@ -40,22 +40,30 @@
       const h = this.humans(); if (!force && !h.every(s => s.ready || s.left || (!s.on && now - s.off > GRACE))) return false; if (!h.some(s => s.on)) return false;
       if (g.phase === 'bet') {
         const race = K.makeRace(g.seed, g.idx + 1);
-        g.seats.forEach((s, i) => { if (s.kind) s.bets = s.start >= 100 ? K.cpuBets(race, s.kind, s.start, g.n - g.idx, i) : []; s.ready = !!s.kind; s.lk = false; }); g.phase = 'race'; g.bans = []; g.lock = false; g.at = now; if (!g.ult) this.settle(); return true;
+        g.seats.forEach((s, i) => { if (s.kind) s.bets = s.start >= 100 ? K.cpuBets(race, s.kind, s.start, g.n - g.idx, i) : []; s.ready = !!s.kind; s.lk = false; }); g.phase = 'race'; g.bans = []; g.pens = []; g.angry = 0; g.lock = false; g.at = now; if (!g.ult) this.settle(); return true;
       }
       if (g.idx + 1 >= g.n) return false; g.idx++; g.seats.forEach(s => { s.bal = s.next; }); this._deal(); return true;
     }
     /* アルティメットモード: できる回数は engine.js の MAXACT。全員がもう何もできなくなったら締め切って、そこで初めて精算する */
-    ban(cid, key, e) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || g.lock || key !== this.key) return false; const b = K.cleanBan({ ...e, w }); if (!b || g.bans.some(x => K.sameAct(x, b)) || g.bans.filter(x => x.w === w && K.kindOf(x) === K.kindOf(b)).length >= K.MAXACT[K.kindOf(b)] || b.rip !== undefined && b.rip >= g.seats[w].bets.length) return false; g.bans.push(b); return true; }
+    ban(cid, key, e) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || g.lock || key !== this.key) return false; const b = K.cleanBan({ ...e, w }); if (!b || g.bans.some(x => K.sameAct(x, b)) || g.bans.filter(x => x.w === w && K.kindOf(x) === K.kindOf(b)).length >= K.MAXACT[K.kindOf(b)] || b.rip !== undefined && b.rip >= g.seats[w].bets.length) return false; g.bans.push(b); this._rage(); return true; }
     /* ペンギンは記録に残さず、届けてよいものだけ返す。席はホストが決める。短い間に投げすぎた分は捨てる */
-    pen(cid, key, e, now = Date.now()) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || key !== this.key) return null; const t = this.pt || (this.pt = {}); if (now - (t[w] || 0) < 150) return null; t[w] = now; return K.cleanPen({ ...e, w }); }
+    pen(cid, key, e, now = Date.now()) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || key !== this.key) return null; const t = this.pt || (this.pt = {}); if (now - (t[w] || 0) < 150) return null; const p = K.cleanPen({ ...e, w }); if (!p) return null; t[w] = now; if (!g.lock && (g.pens = g.pens || []).length < 800) { g.pens.push(p); this._rage(); } return p; }
+    /* 踏まれたペンギンが30羽になったら、その時刻を決めて締め切る。中止かどうかはホストだけが決め、いちど決めたら変えない */
+    _rage() {
+      const g = this.g, P = g.pens || [], sig = this.key + '|' + g.bans.length; if (g.lock || P.length < K.ULT.PEN) return;
+      if (!this.hc || this.hc.sig !== sig) { const race = K.makeRace(g.seed, g.idx + 1); this.hc = { sig, race, res: this._res(race), hits: [] }; }
+      const c = this.hc; while (c.hits.length < P.length) c.hits.push(K.penHit(c.race, c.res, P[c.hits.length])); const t = K.penRage(c.hits); if (t) { g.angry = t; this.settle(); }
+    }
+    _res(race) { const g = this.g, b = K.runRace(race); return g.ult ? K.ultimate(race, b, g.bans, g.seats.flatMap((s, i) => s.kind ? [i] : [])) : b; }
     lk(cid, key) { const s = this.seat(cid); if (!s || this.g.phase !== 'race' || key !== this.key) return; s.lk = true; this.check(); }
-    settle() { const g = this.g, race = K.makeRace(g.seed, g.idx + 1), b = K.runRace(race), res = g.ult ? K.ultimate(race, b, g.bans, g.seats.flatMap((s, i) => s.kind ? [i] : [])) : b; g.seats.forEach((s, i) => { const z = K.settle(s.bets, res, g.ult ? K.torn(g.bans, i) : []); s.next = s.start - z.stake + z.back; }); g.lock = true; }
+    settle() { const g = this.g, race = K.makeRace(g.seed, g.idx + 1), res = this._res(race); g.seats.forEach((s, i) => { const z = K.settle(s.bets, res, g.ult ? K.torn(g.bans, i) : []); s.next = s.start - z.stake + (g.angry ? 0 : z.back); }); // 中止のときは、馬券代も戻らない
+      g.lock = true; }
     reopen() { const g = this.g; if (g.phase !== 'race' || g.idx + 1 < g.n) return; g.phase = 'room'; g.seats = this.humans().filter(s => s.on && !s.left); g.seats.forEach(s => { s.ready = false; }); }
 
     /* その人に見せる状態。ほかの人の馬券は、レースが始まるまで送らない */
     view(cid) {
       const g = this.g, open = g.phase === 'race';
-      return { t: 'st', phase: g.phase, gid: g.gid, idx: g.idx, n: g.n, fill: g.fill, limit: cleanLim(g.limit), ult: !!g.ult, lock: !!g.lock, bans: open ? g.bans || [] : [], remain: g.phase === 'bet' ? Math.max(0, g.until - Date.now()) : 0, seed: g.phase === 'room' ? 0 : g.seed, you: g.seats.findIndex(s => s.cid === cid && !s.kind), seats: g.seats.map(s => ({ name: s.name, ch: s.ch, kind: s.kind, start: s.start || 0, ready: !!s.ready, on: s.on, left: !!s.left, ...(open ? { bets: s.bets } : {}) })) };
+      return { t: 'st', phase: g.phase, gid: g.gid, idx: g.idx, n: g.n, fill: g.fill, limit: cleanLim(g.limit), ult: !!g.ult, lock: !!g.lock, angry: open && g.angry || 0, bans: open ? g.bans || [] : [], remain: g.phase === 'bet' ? Math.max(0, g.until - Date.now()) : 0, seed: g.phase === 'room' ? 0 : g.seed, you: g.seats.findIndex(s => s.cid === cid && !s.kind), seats: g.seats.map(s => ({ name: s.name, ch: s.ch, kind: s.kind, start: s.start || 0, ready: !!s.ready, on: s.on, left: !!s.left, ...(open ? { bets: s.bets } : {}) })) };
     }
   }
 
@@ -67,7 +75,7 @@
       const bets = m.phase === 'race' ? K.cleanBets(s.bets, start) : []; if (!bets) return null; seats.push({ name: cleanName(s.name), ch: kind ? 5 : cleanCh(s.ch), kind, start, ready: !!s.ready, on: !!s.on, left: !!s.left, bets });
     }
     const bans = (Array.isArray(m.bans) ? m.bans.slice(0, SEATS * 6) : []).map(K.cleanBan); if (bans.some(b => !b)) return null;
-    return { ult: !!m.ult, lock: !!m.lock, bans, phase: m.phase, gid: m.gid, idx: m.idx, n: m.n, fill: !!m.fill, limit: cleanLim(m.limit), remain: Number.isFinite(m.remain) ? Math.min(LIM[1] * 1000, Math.max(0, m.remain)) : 0, seed: m.seed, you: m.you, seats };
+    return { ult: !!m.ult, lock: !!m.lock, angry: m.ult && Number.isFinite(m.angry) && m.angry > 0 && m.angry < 400 ? m.angry : 0, bans, phase: m.phase, gid: m.gid, idx: m.idx, n: m.n, fill: !!m.fill, limit: cleanLim(m.limit), remain: Number.isFinite(m.remain) ? Math.min(LIM[1] * 1000, Math.max(0, m.remain)) : 0, seed: m.seed, you: m.you, seats };
   }
   const api = { LIM, cleanLim, Room, cleanView, cleanName, id, RACES, SEATS };
   if (typeof module !== 'undefined') module.exports = api; else root.KeibaRoom = api;

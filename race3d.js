@@ -113,7 +113,7 @@
     }
     load(race, res, mine = []) {
       this.pad = null; this.dispose(); this.race = race; this.res = res; this.v = race.venue; this.lap = 2 * this.v.L + 2 * Math.PI * this.v.R;
-      this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.hold = 0; this.pause = false;
+      this.fin = this.v.L * .76; this.start = this.fin - race.dist; this.t = 0; this.slow = false; this.done = false; this.focus = -1; this.crossed = []; this.gateT = 0; this.rage = null; this.mom = null; this.hold = 0; this.pause = false;
       this.lat = race.horses.map((_, i) => 2 + i * GW); this.preset = 'tv'; this.resetView(); this.camPos = null; this.shake = 0;
       this.k = K.playK(race, res);
       const sc = this.scene = new T3.Scene(), sk = SKY[race.sky]; this.flat = new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide });
@@ -342,11 +342,29 @@
       G.kob = [[-.02, 1.38, .1, .15], [.06, 1.33, -.19, .125], [-.06, 1.58, .09, .1]].map(([x, y, z, a]) => { const k = m([[S(a, a * 1.05, a), '#f08a92', [x, y, z]], [S(a * .5, a * .45, a * .5), '#fbc3c6', [x + a * .5, y + a * .6, z]]]); B.add(k); return k; });
       G.st = [0, 1, 2].map(() => { const q = new T3.Mesh(new T3.OctahedronGeometry(.1), new T3.MeshBasicMaterial({ color: '#ffe23a' })); G.add(q); return q; }); return G;
     }
-    addPen(p) { // p: K.cleanPen を通したもの。自分の画面の先頭から見た場所に落とす
-      if (!this.res.sim || this.demo) return; const i = this.rank[0], v = (K.pos(this.race, this.res, i, this.t) - K.pos(this.race, this.res, i, this.t - .5)) / .5, o = this.penguin(), s = Math.max(1, this.lead + p.rs + v * K.ULT.FLY), a = this.at(this.start + s, p.lat); o.scale.setScalar(1.35); this.scene.add(o);
-      const q = this.at(this.start + s - 6, W + 9), from = this.mineW === p.w ? this.cam.position.clone().lerp(V(a.x, 0, a.z), .16) : V(q.x, 5, q.z); this.pens.push({ o, s, lat: p.lat, a, from, t0: this.t, at: this.t + K.ULT.FLY, hits: 0, ht: -99 }); if (this.pens.length > 24) this.dropPen(this.pens.shift());
+    addPen(p) { // p: K.cleanPen を通したもの。時計がそろっていれば同じ場所、ずれていれば自分の画面の先頭から見た場所に落とす
+      if (!this.res.sim || this.demo || this.rage !== null) return; const same = Math.abs(p.at - this.t - K.ULT.FLY) < 1.5, o = this.penguin(), s = same ? p.s : Math.max(1, this.lead + p.rs + this.penLead()), a = this.at(this.start + s, p.lat); o.scale.setScalar(1.35); this.scene.add(o);
+      const q = this.at(this.start + s - 6, W + 9), from = this.mineW === p.w ? this.cam.position.clone().lerp(V(a.x, 0, a.z), .16) : V(q.x, 5, q.z); this.pens.push({ o, s, lat: p.lat, a, from, t0: this.t, at: this.t + K.ULT.FLY, hits: 0, ht: -99 });
+      if (this.pens.length > 24) { const k = Math.max(0, this.pens.findIndex(x => x.hits)); this.dropPen(this.pens.splice(k, 1)[0]); } // 踏まれ終わったものから消す
     }
-    dropPen(p) { this.scene.remove(p.o); p.o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material !== this.mat) m.material.dispose(); }); }
+    penLead() { const i = this.rank[0]; return (K.pos(this.race, this.res, i, this.t) - K.pos(this.race, this.res, i, this.t - .5)) / .5 * K.ULT.FLY; } // 飛んでいる間に先頭の馬が進む距離
+    /* ---- 親ペンギン。子が30羽踏まれると空から降ってきて、レースを止める。レースの時計は止めたまま、rage(秒)だけが進む ---- */
+    startRage() {
+      if (this.rage !== null) return; this.rage = 0; this.focus = -1; if (this.onFocus) this.onFocus(-1); if (this.ring) this.ring.visible = false; const o = this.mom = this.penguin(); o.hurt.visible = false; o.kob.concat(o.st).forEach(m => { m.visible = false; });
+      const bx = (a, b, d) => new T3.BoxGeometry(a, b, d), sp = (a, b, d) => { const g = new T3.SphereGeometry(1, 16, 12); g.scale(a, b, d); return g; };
+      o.B.add(new T3.Mesh(merge([1, -1].flatMap(z => [[bx(.07, .075, .3), '#15161a', [.53, 1.165, .17 * z], [-.5 * z, 0, 0]], [sp(.03, .055, .055), '#e01b24', [.522, 1.03, .17 * z]], [sp(.03, .022, .022), '#2a0000', [.545, 1.03, .17 * z]], [sp(.06, .05, .08), '#f0837f', [.45, .87, .27 * z]]])), this.mat)); // つり上がった眉、赤い目、赤くなったほお
+      const ic = this.vein = new T3.Sprite(new T3.SpriteMaterial({ map: tex(128, 128, c => { c.strokeStyle = '#e01b24'; c.lineWidth = 15; c.lineCap = 'round'; for (let k = 0; k < 4; k++) { c.save(); c.translate(64, 64); c.rotate(k * Math.PI / 2); c.beginPath(); c.moveTo(14, 54); c.quadraticCurveTo(14, 14, 54, 14); c.stroke(); c.restore(); } }), depthTest: false })); ic.position.set(.35, 1.42, -.42); ic.renderOrder = 5; o.add(ic);
+      const sh = this.momSh = new T3.Mesh(new T3.CircleGeometry(1, 32), new T3.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0, depthWrite: false })); sh.rotation.x = -Math.PI / 2; this.momA = this.at(this.start + this.lead + 11, W / 2 + 1); sh.position.set(this.momA.x, .07, this.momA.z); o.scale.setScalar(8); this.scene.add(o, sh);
+    }
+    rageStep(dt) {
+      const r = this.rage += Math.min(dt, .1), a = this.momA, o = this.mom, hit = [1.7, 2.9, 3.5, 4.1], n = hit.filter(t => t <= r).length, w = n ? r - hit[n - 1] : 9; this.place(0);
+      this.h.forEach((h, i) => { h.tag.visible = false; const k = w - .04 * (i % 4); if (k > 0 && k < .55) { h.G.position.y += 1.5 * Math.sin(Math.PI * k / .55); h.B.rotation.x += .22 * Math.sin(k * 20 + i); } }); // 着地のたびに、馬がはね上がる
+      const nx = hit[n], up = n === 0 ? (r < 1.1 ? 70 : 70 * (1 - ((r - 1.1) / .6) ** 2)) : nx ? Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (r - nx + .5) / .5)))) * 3.5 : 0, sq = n ? .3 * Math.exp(-w * 6) * Math.cos(w * 16) : 0;
+      const d = 29, dir = V(a.ox + a.hx * .45, 0, a.oz + a.hz * .45).normalize(), z = K.ss(1.95, 2.3, r) * (1 - K.ss(2.75, 3, r)), D = lerp(d, 20, z), sk = n ? Math.exp(-w * 4.5) * .9 : 0, c = this.cam;
+      c.position.set(a.x + dir.x * D + Math.sin(r * 53) * sk * .5, lerp(3.4, 7, z) + Math.sin(r * 41) * sk, a.z + dir.z * D); c.fov = 46; c.updateProjectionMatrix(); c.lookAt(a.x - a.hx * 2.5 * (1 - z), lerp(5.6, 7.2, z) + Math.sin(r * 47) * sk * .6, a.z - a.hz * 2.5 * (1 - z));
+      o.position.set(a.x, up, a.z); o.rotation.y = Math.atan2(-(c.position.z - a.z), c.position.x - a.x); o.B.scale.set(1 + sq * .6, 1 - sq, 1 + sq * .6); o.B.rotation.set(.05 * Math.sin(r * 34) * (n ? 1 : 0), 0, z * -.12); this.vein.scale.setScalar(.36 + .07 * Math.sin(r * 16)); this.momSh.scale.setScalar(4.6 * (n ? 1 : K.ss(.1, 1.7, r)) + .01); this.momSh.material.opacity = .42 * (n ? 1 - up / 8 : K.ss(0, 1.6, r));
+    }
+        dropPen(p) { this.scene.remove(p.o); p.o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material !== this.mat) m.material.dispose(); }); }
     penStep() {
       const t = this.t, X = this.x, P = this.penX || X; for (const p of this.pens) {
         const o = p.o, B = o.B, u = (t - p.t0) / K.ULT.FLY; o.rotation.y = Math.atan2(-(this.cam.position.z - p.a.z), this.cam.position.x - p.a.x);
@@ -405,7 +423,7 @@
       return K.playRate(this.race, this.res, this.k, this.lead, this.t);
     }
     step(dt) {
-      if (this.pad) return this.padStep(dt);
+      if (this.pad) return this.padStep(dt); if (this.rage !== null) return this.rageStep(dt);
       this.hold = Math.max(0, this.hold - dt);
       this.t += dt * this.rate(); this.place(dt * this.rate() / 1.7); this.camera(dt);
       this.gateStep();

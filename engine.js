@@ -139,7 +139,7 @@
      仕組み: 馬ごとの時計 tau を遅らせたり速めたりすると、その分だけ走りが変わる。0.05秒ごとに位置と内外の位置を記録する。
      acts: { w: 席, at: 時刻, s, lat } = バナナ(落ちる時刻、スタートからのm、内ラチからのm)。c: 1 が付いていれば人参、c: 2 なら唐辛子
            { w: 席, at: 時刻, rip: 破る馬券の番号 }。効きめがあるか、どの馬が速くなるかは、その時に走っている馬からくじで決まる     cpu: バナナを投げるCPUの席 */
-  const ULT = { W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.2, TIRED: .8, TIRE: 45, STUCK: 1.6, CAR: 1.3, CS: 2, FS: 2, FR: 13 };
+  const ULT = { PEN: 30, W: 22, GW: 1.62, FLY: 1.2, CUT: 170, H: .05, LEAD: 9, FALL: 4, RIP: .5, BOOST: 1.1, BT: 5, P: { wolf: .5, quake: .05, met: .15, pit: .15, gate: .15, foot: .35, fast: .1 }, FOOT: .93, SWIFT: 1.2, TIRED: .8, TIRE: 45, STUCK: 1.6, CAR: 1.3, CS: 2, FS: 2, FR: 13 };
   /* プレイヤーが1レースにできる回数。kindOf でどれかを見分ける */
   const MAXACT = { ban: 2, car: 2, chi: 1, rip: 1 }, kindOf = a => a.rip !== undefined ? 'rip' : ['ban', 'car', 'chi'][a.c || 0], sameAct = (a, b) => a.w === b.w && a.at === b.at && kindOf(a) === kindOf(b);
   const at = (sim, A, i, t) => { const u = clamp(t / sim.H, 0, sim.n - 1), k = Math.min(sim.n - 2, Math.floor(u)), a = A[k * N + i]; return a + (A[(k + 1) * N + i] - a) * (u - k); };
@@ -231,8 +231,18 @@
     if (b.rip !== undefined) return Number.isInteger(b.rip) && b.rip >= 0 && b.rip < 2000 ? { w: b.w, at: r2(b.at, 100), rip: b.rip } : null;
     return [b.s, b.lat].every(Number.isFinite) && b.s >= 0 && b.s < 3000 ? { w: b.w, at: r2(b.at, 100), s: r2(b.s, 10), lat: r2(clamp(b.lat, 1, ULT.W - 1), 10), ...(b.c === 1 || b.c === 2 ? { c: b.c } : {}) } : null;
   };
-  /* ペンギン: 何度でも投げられる飾り。勝敗に関係しないので acts には入れない。rs=先頭から何m(前が+)、lat=内ラチからのm */
-  const cleanPen = p => p && Number.isInteger(p.w) && p.w >= 0 && p.w < 4 && Number.isFinite(p.rs) && Number.isFinite(p.lat) && p.rs > -120 && p.rs < 100 ? { w: p.w, rs: r2(p.rs, 10), lat: r2(clamp(p.lat, 1, ULT.W - 1), 10) } : null;
+  /* ペンギン: 何度でも投げられる。着順には関係しないので acts には入れない。at=落ちる時刻、s=落ちる所(スタートから何m)、lat=内ラチからのm。rs=投げた人の画面で先頭から何m(時計がずれた端末での見せ方に使う) */
+  const cleanPen = p => p && Number.isInteger(p.w) && p.w >= 0 && p.w < 4 && [p.rs, p.lat, p.at, p.s].every(Number.isFinite) && p.rs > -120 && p.rs < 100 && p.at > 0 && p.at < 400 && p.s >= 0 && p.s < 5000 ? { w: p.w, rs: r2(p.rs, 10), lat: r2(clamp(p.lat, 1, ULT.W - 1), 10), at: r2(p.at, 100), s: r2(p.s, 10) } : null;
+  /* ペンギンが最初に馬に踏まれる時刻。踏まれないか、1着が決まったあとなら Infinity */
+  function penHit(race, res, p) {
+    const H = ULT.H; for (let t = p.at, k = 0; t < res.best; t += H, k++) {
+      let more = false; for (let i = 0; i < N; i++) { if (isGone(res, i, t)) continue; const x = pos(race, res, i, t); if (x < p.s + 2) more = true; if (Math.abs(at(res.sim, res.sim.L, i, t) - p.lat) < 1.05 && (k ? pos(race, res, i, t - H) < p.s && x >= p.s : Math.abs(x - p.s) < 1.6)) return t; }
+      if (!more) break;
+    }
+    return Infinity;
+  }
+  /* 踏まれたペンギンが ULT.PEN 羽になった時刻(=親ペンギンが怒ってレース中止)。届かなければ 0 */
+  const penRage = hits => hits.filter(Number.isFinite).sort((a, b) => a - b)[ULT.PEN - 1] || 0;
   const torn = (acts, w) => (acts || []).filter(a => a.w === w && a.rip !== undefined).map(a => a.rip); // その人が破った馬券の番号
 
   /* 買い方 → 列の定義。各列で馬を選び、直積から有効な組だけ残す */
@@ -356,6 +366,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { cleanPen, pace2, stuckAt: res => res.sim ? res.sim.st.findIndex(l => l.some(e => e.k === 'gate')) : -1, MAXACT, kindOf, sameAct, OUT, goneBy, onFoot, isFast, torn, ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { cleanPen, penHit, penRage, pace2, stuckAt: res => res.sim ? res.sim.st.findIndex(l => l.some(e => e.k === 'gate')) : -1, MAXACT, kindOf, sameAct, OUT, goneBy, onFoot, isFast, torn, ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);
