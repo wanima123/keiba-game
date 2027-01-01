@@ -12,7 +12,7 @@
 
   /* ---- 中継。ロビーの合言葉ごとに宛先(topic)を分けて、JSONをそのまま流す ---- */
   const Q = new URLSearchParams(location.search), TOPIC = 'keiba-royale-wani/v1/', rid = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, '0')).join('');
-  const brokers = () => location.hostname === 'localhost' ? (Q.get('relayport') ? ['ws://localhost:' + +Q.get('relayport')] : []) : ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://public:public@public.cloud.shiftr.io/', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const brokers = () => location.hostname === 'localhost' ? (Q.get('relayport') ? ['ws://localhost:' + +Q.get('relayport')] : []) : ['wss://public:public@public.cloud.shiftr.io/', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const enc = new TextEncoder(), dec = new TextDecoder(), str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
   const packet = (type, body) => { const len = []; let n = body.length; do { let d = n % 128; n = n >> 7; if (n) d |= 128; len.push(d); } while (n); const o = new Uint8Array(1 + len.length + body.length); o[0] = type; o.set(len, 1); o.set(body, 1 + len.length); return o; };
   /* MQTT 3.1.1 の必要な所だけ(QoS 0)。切れたら onDown を1回呼ぶだけで、つなぎ直しは使う側がする */

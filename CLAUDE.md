@@ -15,7 +15,7 @@
 - `room.js` は画面にも通信にも触れない。届いた内容は必ず `cleanBets` と `cleanView` で検査する。名前は `cleanName` を通してから表示する。
 - 通信の形か `engine.js` の計算を変えたら、`net.js` の `PROTO` を上げる。計算を変えたときは `engine.js` の `VER` も上げる（途中の対戦を作り直すため）。
 - 実況の文に読み間違えやすい言葉を足したら、`voice.js` の `YOMI` にも読みを足す。
-- jsファイルを変えたら、`index.html` の `?v=` の数字を全部そろえて上げる（古いファイルとの混在を防ぐ）。
+- jsファイルを変えたら、`index.html` と `check.html` の `?v=` の数字を全部そろえて上げる（古いファイルとの混在を防ぐ）。
 
 ## 確認
 - `engine.js` を変えたら `npm test`、画面を変えたら `npm run test:play`、対戦まわりを変えたら `npm run test:online`。
