@@ -12,14 +12,14 @@
 
   /* ---- 中継。ロビーの合言葉ごとに宛先(topic)を分けて、JSONをそのまま流す ---- */
   const Q = new URLSearchParams(location.search), TOPIC = 'keiba-royale-wani/v1/', rid = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, '0')).join('');
-  const brokers = () => location.hostname === 'localhost' ? (Q.get('relayport') ? ['ws://localhost:' + +Q.get('relayport')] : []) : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const brokers = () => location.hostname === 'localhost' ? (Q.get('relayport') ? ['ws://localhost:' + +Q.get('relayport')] : []) : ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://public:public@public.cloud.shiftr.io/', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const enc = new TextEncoder(), dec = new TextDecoder(), str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
   const packet = (type, body) => { const len = []; let n = body.length; do { let d = n % 128; n = n >> 7; if (n) d |= 128; len.push(d); } while (n); const o = new Uint8Array(1 + len.length + body.length); o[0] = type; o.set(len, 1); o.set(body, 1 + len.length); return o; };
   /* MQTT 3.1.1 の必要な所だけ(QoS 0)。切れたら onDown を1回呼ぶだけで、つなぎ直しは使う側がする */
   class Wire {
     constructor(url, topic, o) {
-      this.url = url; this.o = o; this.ready = this.dead = false; this.seen = performance.now(); let buf = new Uint8Array(0), ws; try { ws = this.ws = new WebSocket(url, 'mqtt'); } catch (e) { this.dead = true; setTimeout(() => o.onDown()); return; } ws.binaryType = 'arraybuffer';
-      ws.onopen = () => this.raw(packet(0x10, [...str('MQTT'), 4, 2, 0, 60, ...str('kr' + rid())])); ws.onclose = ws.onerror = () => this.down();
+      this.url = url; this.o = o; this.ready = this.dead = false; this.seen = performance.now(); let buf = new Uint8Array(0), ws; const U = new URL(url), au = U.username ? [...str(U.username), ...str(U.password)] : []; U.username = U.password = ''; try { ws = this.ws = new WebSocket(U.href, 'mqtt'); } catch (e) { this.dead = true; setTimeout(() => o.onDown()); return; } ws.binaryType = 'arraybuffer';
+      ws.onopen = () => this.raw(packet(0x10, [...str('MQTT'), 4, au.length ? 0xc2 : 2, 0, 60, ...str('kr' + rid()), ...au])); ws.onclose = ws.onerror = () => this.down();
       ws.onmessage = e => {
         if (typeof e.data === 'string') return; this.seen = performance.now(); const x = new Uint8Array(buf.length + e.data.byteLength); x.set(buf); x.set(new Uint8Array(e.data), buf.length); buf = x; if (buf.length > 2e6) return this.down();
         for (; ;) {
