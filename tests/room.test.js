@@ -17,7 +17,7 @@ for (let i = 0; i < 3; i++) {
   R.hello(B, 'x'); R.ready(A, k, 'race', 1); R.ready(B, k, 'race', 1); if (i < 2) assert.deepStrictEqual(R.g.seats.map(s => s.start), want, '所持金の引き継ぎ');
 }
 assert.strictEqual(R.g.phase, 'race'); R.reopen(); assert.strictEqual(R.g.phase, 'room'); assert.strictEqual(R.g.seats.length, 2);
-R.hello(C, 'c'); R.hello('dddddddd', 'd'); assert.strictEqual(R.hello('eeeeeeee', 'e'), 'full'); R.leave(C); assert.strictEqual(R.g.seats.length, 3);
+R.hello(C, 'c'); R.hello('dddddddd', 'd'); assert.strictEqual(R.hello('eeeeeeee', 'e'), 'full'); { const Q = new Room(JSON.parse(JSON.stringify(R.g))); Q.offline('dddddddd', 1); assert.strictEqual(Q.hello('eeeeeeee', 'e'), '', '切れた人の席は、新しい人にゆずる'); assert.strictEqual(Q.g.seats.length, 4); assert(!Q.seat('dddddddd')); assert.strictEqual(Q.hello('ffffffff', 'f'), 'full'); } R.leave(C); assert.strictEqual(R.g.seats.length, 3);
 assert.strictEqual(cleanView({ ...R.view(A), n: 99 }), null);
 // キャラクターと、投票の制限時間
 const Q = new Room(); Q.hello(A, 'a', 3); Q.hello(B, 'b', 99); assert.deepStrictEqual(Q.view(A).seats.map(s => s.ch), [3, 0]); Q.setup(3, false, 5); assert.strictEqual(Q.g.limit, 30); Q.setup(3, false, 5000); assert.strictEqual(Q.g.limit, 999); Q.setup(3, false, 45); assert(Q.start(9));

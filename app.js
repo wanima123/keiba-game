@@ -359,6 +359,7 @@
   /* ---------- みんなで遊ぶ ---------- */
   const MSG = { load: '通信の部品を読み込めませんでした。電波のよい場所で、もう一度お試しください。', server: '合言葉のサーバーにつながりません。少し待ってから、もう一度お試しください。', noroom: '部屋が見つかりません。合言葉と、部屋を作った人が画面を開いたままにしているかを確認してください。', timeout: '時間内につながりませんでした。もう一度お試しください。', nat: '相手の端末と直接つながりませんでした。Wi-Fiとモバイル通信を切り替えると、つながることがあります。', browser: 'このブラウザでは使えません。SafariかChromeで開いてください。', full: 'この部屋は満員です（4人まで）。', playing: 'この部屋はもう対戦が始まっています。終わってから入ってください。', version: 'ゲームの版が違います。全員がページを再読み込みしてください。', end: '部屋が閉じられました。', lost: 'つながらない状態が続いたため、部屋から離れました。', bad: '部屋に入れませんでした。もう一度お試しください。' };
   const RKEY = 'keiba-room-v1', cid = () => { const a = crypto.getRandomValues(new Uint8Array(12)); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); };
+  const myCid = () => { const k = 'keiba-cid-v1'; try { const v = localStorage.getItem(k); if (/^[0-9a-f]{24}$/.test(v)) return v; const n = cid(); localStorage.setItem(k, n); return n; } catch (e) { return cid(); } }; // 参加者の印。入り直しても同じ人だと分かり、前の席に戻れる
   const bar = t => { let b = $('#netbar'); if (!b) { b = document.createElement('div'); b.id = 'netbar'; b.setAttribute('role', 'status'); document.body.append(b); } b.textContent = t || ''; b.hidden = !t; };
   const tell = m => { if (!NET) return; if (NET.room) { hostGot(S.online.cid, m); } else NET.link.send(m); };
   const tellBets = () => { if (S.online && S.phase === 'bet') tell({ t: 'bets', key: S.key, bets: S.placed }); };
@@ -366,7 +367,7 @@
   const cdLeft = () => NET && NET.st && NET.st.phase === 'bet' ? Math.max(0, Math.ceil((NET.due - performance.now()) / 1000)) : null, cdText = () => { const v = cdLeft(); return v === null ? '' : `残り${v}秒`; };
   let cdLast = -1; setInterval(() => { const e = $('#cd'); if (!e) return; const v = cdLeft(); e.textContent = cdText(); e.className = 'num' + (v !== null && v <= 10 ? ' hurry' : ''); if (v !== cdLast && v > 0 && v <= 10) snd.tick(); cdLast = v; }, 200);
   function who() { const race = NET && NET.st && NET.st.phase === 'race'; return S.players.map((p, i) => { const s = seatOf(p), t = p.kind ? ['CPU', 'ok'] : !s ? ['確認中', ''] : s.left ? ['退出', 'ng'] : !s.on ? ['接続が切れています', 'ng'] : s.ready ? ['準備OK', 'ok'] : [race ? '観戦中' : '投票中', '']; return `<div class="ws">${charaArt(p.ch ?? (p.kind ? 5 : 0))}<b>${p.name}${i ? '' : '（あなた）'}</b><span class="${t[1]}">${t[0]}</span></div>`; }).join(''); }
-  function bindOut() { const b = $('#out'); if (b) b.onclick = () => { if (!b.dataset.y) { b.dataset.y = 1; b.textContent = S.online.host ? '本当に出る（全員の対戦が終わります）' : '本当に出る（この対戦には戻れません）'; b.className = 'bt g4'; } else leave(); }; }
+  function bindOut() { const b = $('#out'); if (b) b.onclick = () => { if (!b.dataset.y) { b.dataset.y = 1; b.textContent = S.online.host ? '本当に出る（全員の対戦が終わります）' : '本当に出る'; b.className = 'bt g4'; } else leave(); }; }
   function ready() { if (!S.online) return startRace(); S.rdy = 'bet' + S.key; save(); tellBets(); nav = ['menu', 'wait']; draw(); tell({ t: 'ready', key: S.key, ph: 'bet', v: 1 }); }
   const tellLk = () => { if (!S.online || S.lk === S.key) return; S.lk = S.key; save(); tell({ t: 'lk', key: S.key }); }; // もうバナナを投げない、と伝える
   function resend() { // つなぎ直したときに、自分の馬券と準備の状態を送り直す
@@ -384,7 +385,7 @@
     const link = NET.link, tm = setInterval(() => { if (!NET || NET.link !== link) return clearInterval(tm); if (R.check()) cast(); }, 500); if (again) cast();
   }
   function join(again) {
-    NET = { st: null }; NET.link = new KeibaNet.Guest({ code: S.online.code, cid: S.online.cid, name: S.online.name, ch: S.online.ch, again, onUp: resend, onMsg: m => { if (m.t === 'pen') return gotPen(m); if (m.t !== 'st') return; const v = KeibaRoom.cleanView(m); if (v) applyNet(v); }, onStatus: (s, d) => { if (s === 'error') return leave(d); bar(s === 'retry' ? '接続が切れました。つなぎ直しています…' : ''); if (s === 'joining') draw(); } });
+    NET = { st: null }; NET.link = new KeibaNet.Guest({ code: S.online.code, cid: S.online.cid, name: S.online.name, ch: S.online.ch, again, onUp: resend, onMsg: m => { if (m.t === 'pen') return gotPen(m); if (m.t !== 'st') return; const v = KeibaRoom.cleanView(m); if (v) applyNet(v); }, onStatus: (s, d) => { if (s === 'error') return leave(d); if (s === 'wait') { NET.why = d; if (S.phase === 'room') draw(); return; } bar(s === 'retry' ? '接続が切れました。つなぎ直しています…' : ''); if (s === 'joining') draw(); } });
   }
   function enter(st) { // 新しいレースの投票へ。S.players は「自分が先頭」に並べ替えて持つ
     const o = [st.you, ...st.seats.map((_, i) => i).filter(i => i !== st.you)]; if (st.idx === 0) { S.rc = 0; S.kn = 0; }
@@ -414,14 +415,14 @@
       <p class="fine">端末どうしを直接つなぐため、回線の情報（IPアドレス）が相手の端末に伝わります。知り合いとだけ遊んでください。</p><button class="sec" id="home">戻る</button>`);
     const nm = $('#name'), cd = $('#code'); nm.value = S.name || ''; cd.value = pre; const sync = () => { pre = cd.value = cd.value.normalize('NFKC').replace(/\D/g, '').slice(0, 4); $('#jo').disabled = pre.length !== 4; }; cd.oninput = sync; sync();
     $$('[data-ch]').forEach(b => b.onclick = () => { S.ch = +b.dataset.ch; save(); $$('[data-ch]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-    const go2 = h => { S.name = nm.value.trim(); netErr = ''; S.online = { host: h, code: h ? '' : pre, cid: cid(), name: KeibaRoom.cleanName(S.name), ch: S.ch || 0, at: Date.now() }; S.key = S.rdy = ''; S.phase = 'room'; pre = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); save(); if (h) host(); else join(); draw(); };
+    const go2 = h => { S.name = nm.value.trim(); netErr = ''; S.online = { host: h, code: h ? '' : pre, cid: h ? cid() : myCid(), name: KeibaRoom.cleanName(S.name), ch: S.ch || 0, at: Date.now() }; S.key = S.rdy = ''; S.phase = 'room'; pre = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); save(); if (h) host(); else join(); draw(); };
     $('#mk').onclick = () => go2(true); $('#jo').onclick = () => go2(false); cd.onkeydown = e => { if (e.key === 'Enter' && !$('#jo').disabled) go2(false); }; $('#home').onclick = HOME;
   }
   function room() {
     if (NET && NET.st) S.ult = NET.st.ult;
     const st = NET && NET.st, h = S.online.host, ok = st && (!h || NET.up), hs = ok ? st.seats.filter(s => !s.kind) : [];
-    app.innerHTML = `<div class="view lobby"><div class="in room">${!ok || st.phase !== 'room' ? `<div class="big"><div class="d">${ok ? 'みんなを待っています' : h ? '部屋を用意しています' : '部屋を探しています'}</div><p>${h ? '' : `合言葉 ${S.online.code}`}</p></div>` : `
-      <div class="big"><p>合言葉</p><div class="d code num">${S.online.code}</div></div><button class="sec" id="share" style="margin:0 0 18px">友達に送る</button>
+    app.innerHTML = `<div class="view lobby"><div class="in room">${!ok || st.phase !== 'room' ? `<div class="big"><div class="d">${ok ? 'みんなを待っています' : h ? '部屋を用意しています' : '部屋を探しています'}</div><p>${h ? '' : `合言葉 ${S.online.code}`}</p>${!ok && !h && NET && NET.why ? `<p class="ntc" role="status" style="margin-top:14px">${({ noroom: '部屋が見つかりません。合言葉を確認してください。部屋を作った人が別のアプリを見ていると、見つからないことがあります。', full: 'この部屋は満員です（4人まで）。席が空かないか確かめています。', nat: '相手の端末と直接つながりませんでした。Wi-Fiとモバイル通信を切り替えると、つながることがあります。' }[NET.why] || 'つながるまでに時間がかかっています。')}<br>このまま自動で試し続けます。</p>` : ''}</div>` : `
+      <div class="big"><p>合言葉</p><div class="d code num">${S.online.code}</div></div><button class="sec" id="share" style="margin:0 0 18px">友達に送る</button><p class="fine" style="margin:-8px 0 16px">全員が入るまで、この画面を開いたままにしてください。送ったあとは、すぐここへ戻ってください。</p>
       <div class="seats">${[0, 1, 2, 3].map(i => hs[i] ? `<div class="hm">${charaArt(hs[i].ch)}<b>${hs[i].name}</b>${i === st.you ? 'あなた' : hs[i].on ? '参加中' : '接続が切れています'}</div>` : `<div class="em"><b>空席</b>${st.fill ? 'CPUが入ります' : '参加を待っています'}</div>`).join('')}</div>
       ${h ? `${segU()}${segN()}<label class="ck2"><input type="checkbox" id="fill" ${st.fill ? 'checked' : ''}>空席にCPUを入れる</label><div class="lm"><b>馬券を買う時間</b><label><input id="lim" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${st.limit}" aria-label="馬券を買う時間（秒）">秒</label><input id="lims" type="range" min="30" max="999" value="${st.limit}" aria-label="馬券を買う時間"></div><p class="fine" style="margin:0 0 14px">30〜999秒。時間が来ると、投票ずみの馬券だけでレースが始まります。</p><button class="go" id="st" ${hs.filter(s => s.on).length < 2 ? 'disabled' : ''}>${hs.filter(s => s.on).length < 2 ? '友達が入るのを待っています' : `${hs.filter(s => s.on).length}人で始める`}</button><p class="fine">部屋を作った人がページを閉じると、対戦が止まります。</p>` : `<p class="ntc">${st.ult ? 'アルティメットモード<br>' : ''}全${st.n}レース・元手${yen(st.n * 10000)}<br>馬券を買う時間 ${st.limit}秒<br>部屋を作った人が始めるのを待っています。</p>`}`}<button class="sec" id="lv">部屋を出る</button></div></div>`;
     $('#lv').onclick = () => leave(); if (!ok || st.phase !== 'room') return;

@@ -16,7 +16,7 @@
     hello(cid, name, ch) {
       if (typeof cid !== 'string' || !/^[\w-]{6,40}$/.test(cid)) return 'bad';
       const s = this.seat(cid); if (s) { s.on = true; s.left = false; s.off = 0; return ''; }
-      if (this.g.phase !== 'room') return 'playing'; if (this.humans().length >= SEATS) return 'full';
+      if (this.g.phase !== 'room') return 'playing'; if (this.humans().length >= SEATS) { const z = this.g.seats.filter(x => !x.on && !x.kind).sort((a, b) => a.off - b.off)[0]; if (!z) return 'full'; this.g.seats = this.g.seats.filter(x => x !== z); } // 接続が切れた人の席は、新しく来た人にゆずる
       let nm = cleanName(name); for (let k = 2; this.g.seats.some(x => x.name === nm); k++) nm = cleanName(name).slice(0, 7) + k;
       this.g.seats.push({ cid, name: nm, ch: cleanCh(ch), kind: '', bal: 0, start: 0, ready: false, on: true, left: false, off: 0, bets: [] }); return '';
     }
