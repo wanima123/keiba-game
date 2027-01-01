@@ -138,7 +138,7 @@
         const sp = new T3.Sprite(new T3.SpriteMaterial({ map: tex(128, 128, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill(); c.fillStyle = '#e0242b'; c.font = '900 72px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(d / 200, 64, 68); }) })); sp.scale.set(2, 2, 1); sp.position.set(p.x, 4.7, p.z); sc.add(sp);
       }
       this.scenery(rnd, g, sk); this.goal(); this.gate();
-      this.h = race.horses.map((h, i) => this.horse(h, i, mine.includes(h.no), false, !!res.sim)); this.fx = new Map(); this.ring = null;
+      this.h = race.horses.map((h, i) => this.horse(h, i, mine.includes(h.no), false, !!res.sim)); this.fx = new Map(); this.ring = null; this.pens = [];
       if (res.sim) { this.ring = new T3.Mesh(new T3.RingGeometry(.9, 1.35, 28), new T3.MeshBasicMaterial({ color: '#ffe11a', transparent: true, opacity: .9, depthTest: false })); this.ring.rotation.x = -Math.PI / 2; this.ring.renderOrder = 4; this.ring.visible = false; sc.add(this.ring); }
       this.place(0); this.camera(1); this.r.render(sc, this.cam); this.size();
     }
@@ -240,7 +240,7 @@
         const ph = (x[i] / 7.6 + i * .37) * Math.PI * 2, stop = this.t > this.res.T[i] ? Math.max(.35, 1 - (this.t - this.res.T[i]) / 9) : 1, A = run * stop;
         this.pose(h, ph, A); h.B.rotation.x = h.lean; if (this.res.sim) this.mishap(h, i);
       }
-      if (this.res.sim) this.fxStep();
+      if (this.res.sim) { this.fxStep(); this.penStep(); }
     }
 
     /* ---- アルティメットモードの見た目。すべてレースの時計 t だけから決めるので、途中で結果が差し替わっても食い違わない ---- */
@@ -330,6 +330,35 @@
         else if (e.k === 'quake' && t < e.t + 3) this.h.forEach((h, i) => { if (alive(i)) puff('q' + i, X[i], this.lat[i], (t - e.t - .3) / 2, .8); });
       }
       for (const [id, o] of this.fx) if (!seen.has(id)) { this.scene.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material !== this.mat) m.material.dispose(); }); this.fx.delete(id); }
+    }
+    /* ---- ペンギン。投げても何も起きないが、馬に踏まれるとつぶれてボコボコになる。各端末の画面だけの飾り ---- */
+    penguin() {
+      const S = (a, b, d) => { const g = new T3.SphereGeometry(1, 18, 13); g.scale(a, b, d); return g; }, bx = (a, b, d) => new T3.BoxGeometry(a, b, d), m = p => new T3.Mesh(merge(p), this.mat), D = '#26282c', Wt = '#f4f6f7', O = '#eeb98a', G = new T3.Group(), B = new T3.Group(); G.add(B); G.B = B;
+      B.add(m([[S(.47, .64, .52), D, [0, .74, 0]], [S(.40, .50, .44), Wt, [.12, .66, 0]], [S(.30, .24, .21), Wt, [.215, 1.0, .17]], [S(.30, .24, .21), Wt, [.215, 1.0, -.17]], [S(.12, .055, .11), O, [.52, .9, 0]], [S(.085, .035, .09), '#c98d5c', [.52, .862, 0]], ...[1, -1].flatMap(z => [[S(.2, .055, .13), O, [.14, .07, .2 * z]], [S(.1, .32, .05), D, [-.02, .72, .55 * z], [.5 * z, 0, .15]]])]));
+      const eye = (z, q) => m([[S(.05, .115, .115), '#ffffff', [.47, 1.04, z]], [S(.035, .082, .082), '#7fa6cf', [.498, 1.04, z * .96]], [S(.03, .045, .045), '#111', [.518, 1.04, z * .95]], [S(.015, .018, .018), '#fff', [.545, 1.065, z * .95 + .02]]]);
+      B.add(G.e1 = eye(.18), G.e2 = eye(-.18)); // ふだんの目
+      // 踏まれたあと: ×の目、あざ、ばんそうこう、土の足あと、たんこぶ(踏まれた回数だけ増える)
+      const cross = z => [[bx(.03, .2, .045), '#111', [.5, 1.04, z], [.8, 0, 0]], [bx(.03, .2, .045), '#111', [.5, 1.04, z], [-.8, 0, 0]]]; G.hurt = new T3.Group(); G.hurt.add(m([[S(.03, .15, .15), '#8d6aa6', [.475, 1.03, -.18]], ...cross(.18), ...cross(-.18), [bx(.03, .09, .3), '#e8b98c', [.545, .56, .1], [.6, 0, 0]], [bx(.03, .09, .3), '#e8b98c', [.548, .56, .1], [-.6, 0, 0]], [S(.03, .1, .075), '#8a6a45', [.515, .5, -.2]], [S(.03, .08, .06), '#8a6a45', [.47, .36, .22]]])); B.add(G.hurt);
+      G.kob = [[-.02, 1.38, .1, .15], [.06, 1.33, -.19, .125], [-.06, 1.58, .09, .1]].map(([x, y, z, a]) => { const k = m([[S(a, a * 1.05, a), '#f08a92', [x, y, z]], [S(a * .5, a * .45, a * .5), '#fbc3c6', [x + a * .5, y + a * .6, z]]]); B.add(k); return k; });
+      G.st = [0, 1, 2].map(() => { const q = new T3.Mesh(new T3.OctahedronGeometry(.1), new T3.MeshBasicMaterial({ color: '#ffe23a' })); G.add(q); return q; }); return G;
+    }
+    addPen(p) { // p: K.cleanPen を通したもの。自分の画面の先頭から見た場所に落とす
+      if (!this.res.sim || this.demo) return; const i = this.rank[0], v = (K.pos(this.race, this.res, i, this.t) - K.pos(this.race, this.res, i, this.t - .5)) / .5, o = this.penguin(), s = Math.max(1, this.lead + p.rs + v * K.ULT.FLY), a = this.at(this.start + s, p.lat); o.scale.setScalar(1.35); this.scene.add(o);
+      const q = this.at(this.start + s - 6, W + 9), from = this.mineW === p.w ? this.cam.position.clone().lerp(V(a.x, 0, a.z), .16) : V(q.x, 5, q.z); this.pens.push({ o, s, lat: p.lat, a, from, t0: this.t, at: this.t + K.ULT.FLY, hits: 0, ht: -99 }); if (this.pens.length > 24) this.dropPen(this.pens.shift());
+    }
+    dropPen(p) { this.scene.remove(p.o); p.o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material !== this.mat) m.material.dispose(); }); }
+    penStep() {
+      const t = this.t, X = this.x, P = this.penX || X; for (const p of this.pens) {
+        const o = p.o, B = o.B, u = (t - p.t0) / K.ULT.FLY; o.rotation.y = Math.atan2(-(this.cam.position.z - p.a.z), this.cam.position.x - p.a.x);
+        if (u < 1) { const q = p.from.clone().lerp(V(p.a.x, 0, p.a.z), Math.max(0, u)); o.position.set(q.x, q.y + Math.sin(Math.PI * u) * 5, q.z); B.position.y = 0; B.rotation.set(0, 0, 0); B.rotation.z = u * Math.PI * 4; B.scale.set(1, 1, 1); }
+        else {
+          o.position.set(p.a.x, 0, p.a.z); for (let i = 0; i < X.length; i++) if (!K.isGone(this.res, i, t) && Math.abs(this.lat[i] - p.lat) < 1.05 && (P[i] < p.s && X[i] >= p.s || !p.down && Math.abs(X[i] - p.s) < 1.6)) { p.hits++; p.ht = t; if (this.onPen) this.onPen(p); } p.down = true;
+          const w = t - p.ht, flat = w < .28 ? 1 : Math.exp(-(w - .28) * 4) * Math.cos((w - .28) * 14), hop = p.hits ? 0 : Math.abs(Math.sin(t * 5 + p.s)); // ぺちゃんこ → ぶるぶる戻る
+          const y = Math.max(.14, 1 - .84 * (p.hits ? flat : 0)), g = 1 + .55 * (p.hits ? Math.max(-.25, flat) : 0); B.scale.set(g, y, g); B.position.y = .12 * hop; B.rotation.set(p.hits ? .16 * Math.sin(t * 2.2 + p.s) : .08 * Math.sin(t * 5 + p.s), 0, p.hits ? -.1 : 0);
+        }
+        const hurt = p.hits > 0; o.hurt.visible = hurt; o.e1.visible = o.e2.visible = !hurt; o.kob.forEach((k, n) => { k.visible = p.hits > n; }); o.st.forEach((q, n) => { const a = t * 3.2 + n * 2.1; q.visible = hurt && t - p.ht > .4; q.position.set(Math.cos(a) * .55, 1.72 + .05 * Math.sin(a * 2), Math.sin(a) * .55); q.rotation.y = a * 2; });
+      }
+      this.penX = [...X];
     }
     setRes(res) { this.res = res; this.crossed = []; } // バナナが増えて結果が変わったとき
     /* 画面の点が指している芝の上の場所。{ s: スタートからのm, lat: 内ラチからのm } */

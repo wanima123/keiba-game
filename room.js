@@ -46,6 +46,8 @@
     }
     /* アルティメットモード: できる回数は engine.js の MAXACT。全員がもう何もできなくなったら締め切って、そこで初めて精算する */
     ban(cid, key, e) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || g.lock || key !== this.key) return false; const b = K.cleanBan({ ...e, w }); if (!b || g.bans.some(x => K.sameAct(x, b)) || g.bans.filter(x => x.w === w && K.kindOf(x) === K.kindOf(b)).length >= K.MAXACT[K.kindOf(b)] || b.rip !== undefined && b.rip >= g.seats[w].bets.length) return false; g.bans.push(b); return true; }
+    /* ペンギンは記録に残さず、届けてよいものだけ返す。席はホストが決める。短い間に投げすぎた分は捨てる */
+    pen(cid, key, e, now = Date.now()) { const g = this.g, w = g.seats.findIndex(s => s.cid === cid && !s.kind); if (w < 0 || !g.ult || g.phase !== 'race' || key !== this.key) return null; const t = this.pt || (this.pt = {}); if (now - (t[w] || 0) < 150) return null; t[w] = now; return K.cleanPen({ ...e, w }); }
     lk(cid, key) { const s = this.seat(cid); if (!s || this.g.phase !== 'race' || key !== this.key) return; s.lk = true; this.check(); }
     settle() { const g = this.g, race = K.makeRace(g.seed, g.idx + 1), b = K.runRace(race), res = g.ult ? K.ultimate(race, b, g.bans, g.seats.flatMap((s, i) => s.kind ? [i] : [])) : b; g.seats.forEach((s, i) => { const z = K.settle(s.bets, res, g.ult ? K.torn(g.bans, i) : []); s.next = s.start - z.stake + z.back; }); g.lock = true; }
     reopen() { const g = this.g; if (g.phase !== 'race' || g.idx + 1 < g.n) return; g.phase = 'room'; g.seats = this.humans().filter(s => s.on && !s.left); g.seats.forEach(s => { s.ready = false; }); }

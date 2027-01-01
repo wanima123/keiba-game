@@ -231,6 +231,8 @@
     if (b.rip !== undefined) return Number.isInteger(b.rip) && b.rip >= 0 && b.rip < 2000 ? { w: b.w, at: r2(b.at, 100), rip: b.rip } : null;
     return [b.s, b.lat].every(Number.isFinite) && b.s >= 0 && b.s < 3000 ? { w: b.w, at: r2(b.at, 100), s: r2(b.s, 10), lat: r2(clamp(b.lat, 1, ULT.W - 1), 10), ...(b.c === 1 || b.c === 2 ? { c: b.c } : {}) } : null;
   };
+  /* ペンギン: 何度でも投げられる飾り。勝敗に関係しないので acts には入れない。rs=先頭から何m(前が+)、lat=内ラチからのm */
+  const cleanPen = p => p && Number.isInteger(p.w) && p.w >= 0 && p.w < 4 && Number.isFinite(p.rs) && Number.isFinite(p.lat) && p.rs > -120 && p.rs < 100 ? { w: p.w, rs: r2(p.rs, 10), lat: r2(clamp(p.lat, 1, ULT.W - 1), 10) } : null;
   const torn = (acts, w) => (acts || []).filter(a => a.w === w && a.rip !== undefined).map(a => a.rip); // その人が破った馬券の番号
 
   /* 買い方 → 列の定義。各列で馬を選び、直積から有効な組だけ残す */
@@ -354,6 +356,6 @@
     for (const [m, s] of [[.09, 'ハナ'], [.2, 'アタマ'], [.38, 'クビ'], [.63, '1/2'], [.88, '3/4'], [1.13, '1'], [1.38, '1 1/4'], [1.63, '1 1/2'], [1.88, '1 3/4']]) if (b < m) return s;
     return b < 10 ? String(Math.round(b * 2) / 2).replace('.5', ' 1/2') : '大差';
   }
-  const api = { pace2, stuckAt: res => res.sim ? res.sim.st.findIndex(l => l.some(e => e.k === 'gate')) : -1, MAXACT, kindOf, sameAct, OUT, goneBy, onFoot, isFast, torn, ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
+  const api = { cleanPen, pace2, stuckAt: res => res.sim ? res.sim.st.findIndex(l => l.some(e => e.k === 'gate')) : -1, MAXACT, kindOf, sameAct, OUT, goneBy, onFoot, isFast, torn, ULT, ultimate, lanes, isGone, stateAt, FIN, cleanBan, latAt: (res, i, t) => at(res.sim, res.sim.L, i, t), FR, frame, inFrame, second, byNum, playK, playRate, VENUES, NAMES, JOCKEYS, VER, budget, cleanBets, TYPES, STYLES, CONDS, CPUS, N, rng, makeRace, runRace, pos, methods, expand, settle, stake, liveOrders, hitProb, gapNow, heat, cpuBets, winners, key, margin, orders, clamp, ss };
   if (typeof module !== 'undefined') module.exports = api; else root.Keiba = api;
 })(this);
